@@ -16,6 +16,7 @@ export function merge(a, b) {
   for (const m of [a.earned, b.earned]) for (const [k, n] of Object.entries(m && typeof m === 'object' ? m : {}).slice(0, 200)) o.earned[k] = Math.max(o.earned[k] || 0, num(n));
   for (const k of ['mission', 'launched', 'school', 'flew']) o[k] = Math.max(num(a[k]), num(b[k]));
   const n = num(b.lookAt) > num(a.lookAt) ? b : a; o.lookAt = num(n.lookAt); for (const k of LOOK) if (n[k] !== undefined) o[k] = n[k];
+  const v = num(b.avAt) > num(a.avAt) ? b : a; if (v.avatar && typeof v.avatar === 'object') { o.avatar = v.avatar; o.avAt = num(v.avAt); if (typeof v.face === 'string') o.face = v.face; }
   const ph = new Map(); for (const p of [...arr(a.photos), ...arr(b.photos)]) if (p && typeof p.u === 'string') ph.set(p.u, { t: num(p.t), u: p.u }); o.photos = [...ph.values()].sort((x, y) => x.t - y.t).slice(-6);
   return o;
 }
@@ -42,6 +43,9 @@ let onMerge = () => {}; export const setOnMerge = (f) => { onMerge = f; };
 
 /** Look a name up online. Returns the save, null for a new name, or throws when there is no internet. */
 export const find = (name) => rpc('starcaptain_load', { p_name: keyOf(name) });
+/** Everyone who plays: the online list and this device together, last player first. The last list is kept for when there is no internet. */
+export const known = () => { const m = new Map(); for (const p of arr(ls.get('sc:list'))) if (p && typeof p.name === 'string' && p.name.trim()) m.set(keyOf(p.name), { key: keyOf(p.name), name: tidy(p.name), face: p.face, stickers: num(p.stickers), at: Date.parse(p.u) || 0 }); for (const p of players()) { const d = get(p.key).data || {}, o = m.get(p.key); m.set(p.key, { key: p.key, name: p.name, here: true, face: d.face || (o && o.face), stickers: Math.max(arr(d.stamps).length, o ? o.stickers : 0), at: Math.max(p.at, o ? o.at : 0) }); } return [...m.values()].sort((a, b) => b.at - a.at); };
+export const refresh = async () => { const l = await rpc('starcaptain_list', {}); if (Array.isArray(l)) ls.set('sc:list', l); };
 /** Put a player on this device, combined with what is already here. */
 export function adopt(name, remote) {
   const k = keyOf(name), r = get(k) || { name: tidy(name), rev: null, seq: 0, dirty: true, data: merge({}, {}) };

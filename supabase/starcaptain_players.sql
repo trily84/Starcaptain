@@ -44,3 +44,15 @@ grant execute on function public.starcaptain_load(text) to anon, authenticated;
 grant execute on function public.starcaptain_save(text, text, jsonb, integer) to anon, authenticated;
 -- The hourly backup (backup.snapshot) also copies this table. To bring one player back:
 --   select backup.restore_player('starcaptain', 'Name');
+
+-- The first screen shows every player: name, portrait and number of stickers, nothing else.
+create or replace function public.starcaptain_list() returns jsonb
+language sql stable security definer set search_path to '' as $$
+  select coalesce(jsonb_agg(x order by x->>'u' desc), '[]'::jsonb) from (
+    select jsonb_build_object('name', display_name, 'stickers', jsonb_array_length(data->'stamps'),
+      'face', case when jsonb_typeof(data->'face') = 'string' and length(data->>'face') < 40000 and data->>'face' like 'data:image/jpeg;base64,%' then data->>'face' end,
+      'u', updated_at) as x
+    from public.starcaptain_players where name_key <> 'save check' order by updated_at desc limit 60) s;
+$$;
+revoke all on function public.starcaptain_list() from public;
+grant execute on function public.starcaptain_list() to anon, authenticated;

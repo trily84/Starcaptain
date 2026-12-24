@@ -439,6 +439,7 @@ export const LINES = {
   l_ready: 'Tap the big red button to start!',
   k_in: 'You are inside now! Hold the top of the stick, and push it toward the green ring.',
   k_ring: 'Find the green ring! Push the stick toward it.', k_good: 'Nice and steady! Great flying!', k_gust: 'Whoa, wind! Hold on!', k_off: 'We are going the wrong way! Follow the arrows to the ring!',
+  who: 'Who is flying today? Tap your picture!', who_name: 'What is your name, Captain?', av_make: 'Choose your astronaut, your space suit, and your mission patch.',
   k_stick: 'Use the control stick! Hold the red top, and push it.',
   k_rough: 'Rough air! Slide the power down to the green part!', k_roughs: 'Rough air! Hold on tight!', k_clear: 'Smooth sky! Slide the power all the way up!',
   k_drop: 'This booster is empty. Tap Drop when the white line is in the green!', k_drop1: 'Perfect drop!', k_drop2: 'Booster away!', k_light: 'Now tap Fire to start the next engine!',
@@ -480,5 +481,6 @@ export const CREDITS = [
   'Far-away planets, the black hole and the exploding star are computer drawings. No spaceship has been there yet!',
   'Space Station, Hubble, Webb, Voyager 1 and Mars rover: NASA 3D models (NASA 3D Resources), made lighter for phones.',
   'Launch site: NASA 3D models of the Mobile Launcher, Vehicle Assembly Building, shuttle launch pad and crawler. The land around it is a painted map inspired by Kennedy Space Center.',
+  'Astronauts: NASA spacesuit models (Advanced Crew Escape Suit, Mark III, Mercury; NASA 3D Resources). Faces: Microsoft Rocketbox, copyright Microsoft Corporation, MIT license (see models/crew/LICENSE.txt).',
   'Cockpit panel photos: NASA, Space Shuttle Discovery. Narrator: Kokoro. 3D engine: three.js.',
 ];
