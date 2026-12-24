@@ -1,6 +1,6 @@
 // Online saves. Every player has a copy on this device that always works, and one online that follows them everywhere.
 // Two devices never overwrite each other: their progress is combined (see merge).
-const SB = 'https://pztjuavctfjvpcwisofa.supabase.co/rest/v1', KEY = 'sb_publishable_F5zNLiEqhukVIwV0KAQxtg_FqTu4E1s'; // public key: it can only call the two save functions
+export const SB = 'https://pztjuavctfjvpcwisofa.supabase.co/rest/v1'; const KEY = 'sb_publishable_F5zNLiEqhukVIwV0KAQxtg_FqTu4E1s'; // public key: it can only call the two save functions
 const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
 export const local = ls;
 export const keyOf = (name) => String(name).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -24,17 +24,11 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && 
 // ---------- talking to the database ----------
 // Kids' tablets often block supabase.co, so the site's own address (/db, forwarded by Netlify) goes first.
 const routes = /(^|\.)supabase/.test(location.hostname) ? [SB] : ['/db', SB];
-async function rpc(fn, body, keep) {
-  let err; const text = JSON.stringify(body);
-  for (let i = 0; i < routes.length; i++) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
-    try {
-      const r = await fetch(`${routes[0]}/rpc/${fn}`, { method: 'POST', body: text, signal: c.signal, keepalive: !!keep && text.length < 60000, headers: { apikey: KEY, 'Content-Type': 'application/json' } });
-      if (!r.ok) throw new Error('save server ' + r.status); return await r.json();
-    } catch (e) { err = e; routes.push(routes.shift()); } finally { clearTimeout(t); }
-  }
-  throw err;
+export async function call(base, fn, body, keep) {
+  const text = JSON.stringify(body), c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
+  try { const r = await fetch(`${base}/rpc/${fn}`, { method: 'POST', body: text, signal: c.signal, keepalive: !!keep && text.length < 60000, headers: { apikey: KEY, 'Content-Type': 'application/json' } }); if (!r.ok) throw new Error('save server ' + r.status); return await r.json(); } finally { clearTimeout(t); }
 }
+async function rpc(fn, body, keep) { let err; for (let i = 0; i < routes.length; i++) { try { return await call(routes[0], fn, body, keep); } catch (e) { err = e; routes.push(routes.shift()); } } throw err; }
 
 // ---------- players on this device ----------
 const rk = (k) => 'sc:p:' + k;

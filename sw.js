@@ -1,5 +1,5 @@
 // Makes the game work without internet. After adding or removing files, update FILES and raise the CACHE number.
-const CACHE = 'star-captain-v1';
+const CACHE = 'star-captain-v2';
 const FILES = [
   '/',
   '/css/style.css',

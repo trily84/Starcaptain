@@ -22,6 +22,10 @@
 <div id="ui"><div class="load"><h1>Star Captain</h1><p>Getting your spaceship ready</p></div></div>
 <div id="flash"></div>
 <div id="modal"></div>
+<script>
+// A device without 3D graphics would wait forever, so say so.
+try { var gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw 0; var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (e) { document.querySelector('.load p').textContent = 'This device or browser cannot show 3D graphics. Please try another one.'; }
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

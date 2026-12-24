@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Star Captain save check</title><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<style>body{font:18px/1.5 system-ui;background:#05070c;color:#fff;max-width:560px;margin:0 auto;padding:24px}button{font:700 20px system-ui;padding:14px 26px;border:0;border-radius:16px;background:#ff8a3c;color:#241003}li{margin:8px 0}</style></head>
+<body><h1>Save check</h1><p>Checks if this device can play and save online. It uses a practice player called "Save Check" and touches nobody else.</p><button id="go">Run the check</button><ol id="o" aria-live="polite"></ol>
+<script type="module">
+import * as C from './js/cloud.js';
+const o = document.getElementById('o'), say = (ok, t) => { const l = document.createElement('li'); l.textContent = (ok ? 'OK: ' : 'PROBLEM: ') + t; o.append(l); };
+document.getElementById('go').onclick = async () => {
+  o.textContent = ''; say(!!document.createElement('canvas').getContext('webgl2'), '3D graphics');
+  for (const [n, base] of [['Saving through this site', '/db'], ['Saving straight to Supabase', C.SB]]) {
+    try {
+      const stamp = Date.now(), a = await C.call(base, 'starcaptain_load', { p_name: 'save check' }), b = await C.call(base, 'starcaptain_save', { p_name: 'save check', p_display: 'Save Check', p_data: { stamps: [], t: stamp }, p_base: a ? a.rev : null }), c = await C.call(base, 'starcaptain_load', { p_name: 'save check' });
+      say(!b.stale && c.data.t === stamp, `${n} (save number ${c.rev})`);
+    } catch (e) { say(false, `${n}: ${e.message}`); }
+  }
+  say(true, 'Check finished');
+};
+</script></body></html>
