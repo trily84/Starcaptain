@@ -19,7 +19,7 @@ export function launchStage(cfg, engine, cb, opt = {}) {
   const setFov = (v) => { if (fov !== v) { fov = v; camera.fov = v; camera.updateProjectionMatrix(); } };
   // ---------- pad ----------
   const pad = new THREE.Scene(), site = buildPad(pad); pad.add(ship); ship.position.y = .5;
-  const plume = flame(flameCols(cfg, engine), cfg.ship === 'steel' ? .95 : .72, 15, .55); plume.position.y = .35; ship.add(plume); if (engine.solid) for (const s of [-1, 1]) { const b = flame(flameCols(cfg, engine), .46, 13, .55); b.position.set(s * (ship.userData.R + .56), .4, cfg.ship === 'plane' ? -.75 : 0); ship.add(b); (plume.twins ||= []).push(b); }
+  const plume = flame(flameCols(cfg, engine), cfg.ship === 'steel' ? .95 : .72, 15, .55); plume.position.set(0, .35, ship.userData.mainZ); ship.add(plume); const tw = ship.userData.twins; if (tw) for (const s of [-1, 1]) { const b = flame(tw.solid && !engine.solid ? ['#ffffff', '#ffd24a', '#ff8a1e'] : flameCols(cfg, engine), tw.solid ? .46 : .6, 13, .55); b.position.set(s * tw.x, tw.solid ? tw.y + .1 : .4, tw.z); ship.add(b); (plume.twins ||= []).push(b); }
   const burn = (p, t, k) => { ship.userData.fire(p, t); for (const f of [plume, ...(plume.twins || [])]) f.userData.set(p * k, t); };
   const cm = new THREE.SpriteMaterial({ map: tex('img/puff.png'), transparent: true, depthWrite: false });
   // ---------- space: used for the map screen and for the view from outside ----------
@@ -124,7 +124,7 @@ const k = F.tank, bw = w * .30, bx = w / 2 - bw / 2 + 12; g.textAlign = 'center'
   }
   /** From outside, in space. */
   function upOut(dt, t, f, pw) {
-    if (ship.parent !== holder) { holder.add(ship); ship.position.set(0, -5, 0); } setFov(46); camera.near = .05; camera.far = 9000; camera.updateProjectionMatrix(); ec.rotation.y += dt * .004; holder.visible = band.children[1].visible = true; mark.visible = false; dots.visible = true;
+    if (ship.parent !== holder) { holder.add(ship); ship.position.set(0, -ship.userData.top / 2, 0); ship.userData.showDrive(true); } setFov(46); camera.near = .05; camera.far = 9000; camera.updateProjectionMatrix(); ec.rotation.y += dt * .004; holder.visible = band.children[1].visible = true; mark.visible = false; dots.visible = true;
     const px = rocket.x * K, py = rocket.y * K, up = Math.atan2(f.ux, f.uy), port = size.w < size.h, wantZ = F.part === 'coast' || phase === 'win' ? 1 : 0; zoomOut += (wantZ - zoomOut) * Math.min(1, dt * (wantZ ? .9 : 2));
     const near = 6 + 11 * smooth(1.5, 7.5, f.v), whole = Math.max(ER * 1.45, Math.min(ER * (phase === 'win' ? 4 : 5), f.r * K * 1.2, 330)); vOut += ((near * (1 - zoomOut) + whole * zoomOut) - vOut) * Math.min(1, dt * 2.4);
     const q = clamp((vOut - near) / Math.max(1, whole - near), 0, 1) * (zoomOut > .02 ? 1 : 0), D = vOut / (Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect * (port ? 1.25 - .25 * q : 1))), roll = up * (1 - q), ox = px * (1 - q), oy = py * (1 - q), drop = vOut * .1 * (1 - q);

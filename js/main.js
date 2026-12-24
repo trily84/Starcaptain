@@ -1,7 +1,7 @@
 // Screens and flow: players (title) -> avatar for a new player -> garage -> gravity lesson -> launch -> star map -> cockpit -> destination.
 import { THREE, renderer, canvas, setStage, getStage, startLoop, starfield, spaceEnv, size, tex, freeRect, centerIn } from './core.js';
 import { PLACES, CATS, SHIPS, ENGINES, DRIVES, LINES, CREDITS, SHOP, FLAMES, EVENTS } from './data.js';
-import { buildShip, PAINTS, LOGOS, drawLogo } from './ships.js';
+import { buildShip, loadShuttle, PAINTS, LOGOS, drawLogo } from './ships.js';
 import { garageStage } from './garage.js';
 import { schoolCanvas } from './school.js';
 import { launchStage, drawPathMap } from './launch.js';
@@ -72,7 +72,7 @@ for (const t of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventLi
 
 // ---------- title ----------
 function titleStage() {
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .1, 4000); scene.environment = spaceEnv(); scene.environmentIntensity = 1; scene.add(starfield(1500, 3000)); const e = makeBody(PLACES.find((p) => p.id === 'earth')); e.group.scale.setScalar(9); e.group.position.set(-3, -9.5, -6); scene.add(e.group); const m = makeBody(PLACES.find((p) => p.id === 'moon')); m.group.position.set(9, 5.5, -22); m.group.scale.setScalar(1.4); scene.add(m.group); const l = new THREE.DirectionalLight('#fff', 3.2); l.position.set(8, 5, 8); scene.add(l, new THREE.AmbientLight('#8899bb', .3)); const s = buildShip(S, { space: true }), h = new THREE.Group(); s.position.y = -5; h.add(s); scene.add(h); s.rotation.y = -.1;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .1, 4000); scene.environment = spaceEnv(); scene.environmentIntensity = 1; scene.add(starfield(1500, 3000)); const e = makeBody(PLACES.find((p) => p.id === 'earth')); e.group.scale.setScalar(9); e.group.position.set(-3, -9.5, -6); scene.add(e.group); const m = makeBody(PLACES.find((p) => p.id === 'moon')); m.group.position.set(9, 5.5, -22); m.group.scale.setScalar(1.4); scene.add(m.group); const l = new THREE.DirectionalLight('#fff', 3.2); l.position.set(8, 5, 8); scene.add(l, new THREE.AmbientLight('#8899bb', .3)); const s = buildShip(S), h = new THREE.Group(); s.position.y = -5; h.add(s); scene.add(h); s.rotation.y = -.1;
   return { scene, camera, update(dt, t) { const port = size.w < size.h; e.update(dt, t); m.update(dt, t); s.userData.fire(.7, t); h.scale.setScalar(port ? .34 : .4); h.position.set((port ? .2 : 1.2) + Math.sin(t * .5) * .25, .4 + Math.sin(t * .7) * .16, 0); h.rotation.z = -1.05 + .04 * Math.sin(t * .6); h.rotation.y = .3; camera.position.set(0, .4, port ? 13 : 11); camera.lookAt(0, .2, 0); } };
 }
 /** A player's portrait, or a closed helmet when there is none yet. */
@@ -124,6 +124,7 @@ function bringOld() {
 const TABS = [['ship', 'Ship', 'ship'], ['paint', 'Colors', 'paint'], ['logo', 'Logo', 'logo'], ['name', 'Name', 'name'], ['engine', 'Engine', 'eng'], ['drive', 'Space', 'drive'], ['shop', 'Shop', 'shop']];
 const NAMES = ['Star Hopper', 'Moon Dragon', 'Comet Cat', 'Rocket Panda', 'Big Dipper', 'Turbo Taco', 'Galaxy Bear', 'Sky Shark', 'Nova', 'Space Noodle', 'Lucky Star', 'Thunder', 'Blue Whale', 'Zoomer', 'Pickle Rocket', 'Sunbeam'];
 function goGarage(tab = 'ship', hello) {
+  loadShuttle().catch(() => {});
   let G, trying = {}, pickd = null; show('garage', `<div class="top"><button class="round" id="bk" aria-label="Back to the players">${I.back}</button><button class="round me" id="me" aria-label="Change my astronaut"><img alt="" src="${faceOf(S.face)}"></button><button class="round pp" id="pass" aria-label="My sticker collection">${I.book}${S.stamps.length ? `<em>${S.stamps.length}</em>` : ''}</button><span class="sp"></span><button class="tog" id="test" hidden>Test fire!</button>${pill()}${muteBtn()}</div><div class="panel"><div class="tabs">${TABS.map((t) => `<button data-t="${t[0]}">${I[t[2]]}${t[1]}</button>`).join('')}</div><div class="scroll" id="opts"></div><div class="foot"><button class="btn" id="go">${I.ship}Go to launch</button></div></div>`, () => (G = garageStage(() => ({ ...S, ...trying }), () => $('.panel', ui))));
   G.onSnap = () => A.sfx.star(); onDrag = (dx) => G.dragBy(dx); onZoom = null; const box = $('#opts');
   const open = (t, quiet) => { if (Object.keys(trying).length) { trying = {}; G.rebuild(); } pickd = null; G.look = null; tab = t; $$('.tabs button', ui).forEach((b) => b.classList.toggle('on', b.dataset.t === t)); $('#test').hidden = !(t === 'engine' || t === 'drive'); $('#pass').hidden = !$('#test').hidden && size.w < 520; draw(); box.scrollTop = 0; const e = t === 'engine' ? S.engine : t === 'drive' ? S.drive : null; G.show(t, e); if (!quiet) A.say('g_' + t); };

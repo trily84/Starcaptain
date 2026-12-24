@@ -378,10 +378,12 @@ export const PLACES = [
 ];
 
 export const SHIPS = [
-  { id: 'arrow', name: 'Star Arrow', text: 'The Star Arrow is tall and skinny. Its pointy nose slips easily through the air.' },
-  { id: 'steel', name: 'Silver Giant', text: 'The Silver Giant is big and made of shiny steel. Its flaps help it steer when it comes home.' },
-  { id: 'plane', name: 'Sky Plane', text: 'The Sky Plane has wings. It goes up like a rocket and can land like an airplane.' },
-  { id: 'capsule', name: 'Moon Capsule', text: 'The Moon Capsule sits on top of a tall rocket. The pointy tower can pull the crew away to safety.' },
+  { id: 'arrow', name: 'Star Arrow', text: 'The Star Arrow is tall and skinny. The bottom part flies back to Earth and lands standing up, on four legs!' },
+  { id: 'steel', name: 'Silver Giant', text: 'The Silver Giant is made of shiny steel. Its flaps help it steer, and black tiles protect it from the heat when it comes home.' },
+  { id: 'plane', name: 'Sky Plane', text: 'The Sky Plane rides on a big orange fuel tank with two boosters. It goes up like a rocket and lands like an airplane.' },
+  { id: 'capsule', name: 'Moon Capsule', text: 'The Moon Capsule sits on top of a giant three part rocket, like the one that went to the Moon. The pointy tower can pull the crew away to safety.' },
+  { id: 'heavy', name: 'Triple Thunder', text: 'Triple Thunder is three rockets side by side. All of them push together to lift really heavy things.' },
+  { id: 'mega', name: 'Big Orange', text: 'Big Orange has a giant fuel tank. The orange color is foam that keeps the fuel super cold, like a cooler.' },
 ];
 
 // dv = how much speed the fuel can give (km/s); acc = push (m/s²)
@@ -481,6 +483,7 @@ export const CREDITS = [
   'Far-away planets, the black hole and the exploding star are computer drawings. No spaceship has been there yet!',
   'Space Station, Hubble, Webb, Voyager 1 and Mars rover: NASA 3D models (NASA 3D Resources), made lighter for phones.',
   'Launch site: NASA 3D models of the Mobile Launcher, Vehicle Assembly Building, shuttle launch pad and crawler. The land around it is a painted map inspired by Kennedy Space Center.',
+  'Sky Plane: NASA Space Shuttle, external tank and booster models (NASA 3D Resources).',
   'Astronauts: NASA spacesuit models (Advanced Crew Escape Suit, Mark III, Mercury; NASA 3D Resources). Faces: Microsoft Rocketbox, copyright Microsoft Corporation, MIT license (see models/crew/LICENSE.txt).',
   'Cockpit panel photos: NASA, Space Shuttle Discovery. Narrator: Kokoro. 3D engine: three.js.',
 ];
