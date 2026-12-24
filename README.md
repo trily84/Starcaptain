@@ -1,6 +1,6 @@
 # Star Captain
 
-A 3D space explorer game for kids. Build a rocket, learn about gravity, launch from Earth and visit 31 places.
+A 3D space explorer game for kids. Build a rocket, learn about gravity, launch from Earth and visit 51 places.
 
 Live at https://star-captain.netlify.app
 

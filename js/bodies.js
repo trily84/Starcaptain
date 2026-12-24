@@ -1,4 +1,5 @@
 // Everything you can visit. makeBody(place) -> {group, update(dt,t), radius, wide, actions}
+import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { THREE, tex, glow, glowTex, softTex, points, atmosphere, NOISE, rand, canvasTex, size, clip } from './core.js';
 
 const LIGHT = new THREE.Vector3(.8, .35, .85).normalize();
@@ -26,7 +27,7 @@ function makeGlobe(p) {
   const smooth = ['jupiter', 'saturn', 'uranus', 'neptune', 'venusclouds', 'titanclouds'].includes(p.tex);
   const mat = new THREE.MeshStandardMaterial({ map, roughness: p.id === 'europa' || p.id === 'enceladus' ? .55 : .95, metalness: 0, envMapIntensity: .0 });
   if (!smooth && p.tex !== 'earth') { mat.bumpMap = map; mat.bumpScale = p.id === 'pluto' || p.id === 'io' ? .8 : 1.5; }
-  const s = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), mat); s.scale.y = p.flat || 1; s.rotation.y = { earth: -1.2, mars: 1, jupiter: 3.6, pluto: 0.2 }[p.id] || 0; ax.add(s);
+  const s = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), mat); s.scale.y = p.flat || 1; s.rotation.y = { earth: -1.2, mars: 1, jupiter: 3.6, pluto: 0.2, mimas: 0, iapetus: 1.7, miranda: 2.2, triton: 0, ceres: .75 }[p.id] || 0; ax.add(s);
   if (p.atm) ax.add(atmosphere(1, p.atm)); const ups = [];
   if (p.clouds) { const c = new THREE.Mesh(new THREE.SphereGeometry(1.012, 96, 64), new THREE.MeshStandardMaterial({ alphaMap: tex(p.clouds, false), transparent: true, depthWrite: false, roughness: 1, color: '#fff' })); ax.add(c); ups.push((dt) => c.rotation.y += dt * .055); c.rotation.y = -1; }
   if (p.rings) {
@@ -50,8 +51,9 @@ function lump(seed, amp, top, det = 40) { // bumpy rock shape
   for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).normalize(); let d = 0; ph.forEach(([k, f, o]) => { d += Math.sin(v.dot(k) * f * 2 + o) / f; }); let q = 1 + d * amp; if (top) q *= 1 - .2 * Math.abs(v.y) ** 1.1 + .06 * Math.exp(-((v.y / .16) ** 2)); v.multiplyScalar(q).toArray(pos.array, i * 3); }
   g.computeVertexNormals(); return g;
 }
-function rockMesh(t, seed, amp, top) { const map = tex(t); return new THREE.Mesh(lump(seed, amp, top), new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 5, roughness: 1 })); }
+function rockMesh(t, seed, amp, top, bump = 5) { const map = tex(t); return new THREE.Mesh(lump(seed, amp, top), new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: bump, roughness: 1 })); }
 function makeRock(p) {
+  if (p.plain) { const g = new THREE.Group(), s = rockMesh(p.tex, 8, p.amp, false, p.bump); s.scale.set(...p.shape); g.add(s); g.rotation.z = .2; return { group: g, radius: 1.15, lit: 1, update(dt) { s.rotation.y += dt * .13; } }; }
   const g = new THREE.Group(), s = rockMesh(p.tex, 5, .035, true), r = rand(9), n = 900; g.add(s);
   const b = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#8d8a86', roughness: 1, flatShading: true }), n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = s.geometry.attributes.position, v = V3(), c = new THREE.Color();
   for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, (r() * pos.count) | 0); const z = .006 + r() ** 9 * .075; q.setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6)); m.compose(v, q, V3(z, z * (.6 + r() * .4), z)); b.setMatrixAt(i, m); b.setColorAt(i, c.setScalar(.45 + r() * .7)); } s.add(b);
@@ -64,9 +66,14 @@ function makeComet(p) {
   return { group: g, radius: 1.15, wide: 2.0, lit: 1, off: -.9, update(dt, t) { s.rotation.x += dt * .12; s.rotation.y += dt * .2;
     for (let i = 0; i < n; i++) { const q = d[i], l = (q[0] + t * .05 * (1 + q[3])) % 1, I = i % 3 === 0, w = (I ? .35 : 1.5) * l + .22; ps[i * 3] = -l * (I ? 6.4 : 5.4); ps[i * 3 + 1] = q[1] * w + (I ? 1.15 * l : .15 * l - 1.0 * l * l) * 1.1; ps[i * 3 + 2] = q[2] * w; ss[i] = .34 + l * 1.0; const c = I ? ion : dust, f = (1 - l) ** 1.5 * (I ? .3 : .15); cs[i * 3] = c.r * f; cs[i * 3 + 1] = c.g * f; cs[i * 3 + 2] = c.b * f; } for (const k in o.geometry.attributes) o.geometry.attributes[k].needsUpdate = true; } };
 }
+/** Arrokoth: two flat lumps stuck together. */
+function makeSnowman(p) {
+  const g = new THREE.Group(), s = new THREE.Group(), a = rockMesh(p.tex, 21, .02, false, 4), b = rockMesh(p.tex, 34, .025, false, 4); a.scale.set(.78, .74, .42); a.position.x = -.5; b.scale.set(.56, .52, .42); b.position.x = .72; b.rotation.y = Math.PI; s.add(a, b); g.add(s); s.rotation.set(.25, .2, .45);
+  for (const m of [a, b]) m.material.color.set('#ffd8c4'); return { group: g, radius: 1.2, wide: 1.4, lit: 1, update(dt) { s.rotation.y += dt * .14; } };
+}
 const EXO = { rock: ['#4a2f26', '#a8643f', '#d9b08a', .15], ocean: ['#0c3a66', '#4f7f5a', '#e8f1f5', .5], gas: ['#8a6a4a', '#d9b98c', '#f6e6c6', 0], lava: ['#120a08', '#38170e', '#ff6a14', 0], blue: ['#123a9c', '#2f6fe0', '#cfe4ff', 0] };
-function exoMat(style, l) {
-  const c = EXO[style], k = Object.keys(EXO).indexOf(style);
+function exoMat(style, l, cols) {
+  const c = cols || EXO[style], k = Object.keys(EXO).indexOf(style);
   return new THREE.ShaderMaterial({ defines: { K: k }, uniforms: { t: { value: 0 }, a: { value: new THREE.Color(c[0]) }, b: { value: new THREE.Color(c[1]) }, c: { value: new THREE.Color(c[2]) }, l: { value: l } , sc: { value: new THREE.Color('#fff') } },
     vertexShader: `varying vec3 p,w,n,v;void main(){p=position;w=normalize(mat3(modelMatrix)*normal);n=normalize(normalMatrix*normal);vec4 q=modelViewMatrix*vec4(position,1.);v=normalize(-q.xyz);gl_Position=projectionMatrix*q;}`,
     fragmentShader: NOISE + `uniform float t;uniform vec3 a,b,c,l,sc;varying vec3 p,w,n,v;void main(){vec3 q=normalize(p),col;float em=0.;float d=max(0.,dot(normalize(w),l)*1.05+.05);float e=1.-max(0.,dot(normalize(n),normalize(v)));
@@ -83,12 +90,14 @@ col*=.015+d*1.35*sc;col+=c*em*1.9*float(K==3);col+=mix(b,c,.5)*pow(e,3.)*(.1+d)*
 }
 function makeExo(p) {
   const g = new THREE.Group(); let s, m;
-  if (p.style === 'blue') { m = new THREE.MeshStandardMaterial({ map: tex(p.tex), roughness: .9 }); s = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), m); g.add(atmosphere(1, '#5aa0ff', 1.07)); } else { m = exoMat(p.style, LIGHT); s = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), m); if (p.style !== 'lava') g.add(atmosphere(1, p.style === 'ocean' ? '#8fc4ff' : p.style === 'gas' ? '#ffe0b0' : '#ffb090', 1.04)); else g.add(glow('#ff4a10', 3.2, .3)); }
-  s.rotation.z = .2; g.add(s); const L = LIGHT.clone().setZ(-1.1).normalize(), suns = [[p.star, p.siblings ? .55 : .95, V3(4.6, 1.9, -9)]]; if (p.star2) suns.push([p.star2, .42, V3(6.6, 2.9, -9.5)]);
+  if (p.style === 'blue') { m = new THREE.MeshStandardMaterial({ map: tex(p.tex), roughness: .9 }); s = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), m); g.add(atmosphere(1, '#5aa0ff', 1.07)); } else { m = exoMat(p.style, LIGHT, p.cols); s = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), m); if (p.ember) g.add(atmosphere(1, p.ember, 1.03), glow(p.ember, 3.1, .2)); else if (p.puff) { g.add(atmosphere(1, p.puff, 1.16, 2), glow(p.puff, 3.4, .28)); } else if (p.tiny) {} else if (p.style !== 'lava') g.add(atmosphere(1, p.style === 'ocean' ? '#8fc4ff' : p.style === 'gas' ? '#ffe0b0' : '#ffb090', 1.04)); else g.add(glow('#ff4a10', 3.2, .3)); }
+  s.rotation.z = .2; g.add(s); const L = LIGHT.clone().setZ(-1.1).normalize(), suns = [[p.star, p.tiny ? .09 : p.siblings ? .55 : .95, V3(4.6, 1.9, -9)]]; if (p.shape) s.scale.set(...p.shape); const spinner = new THREE.Group(); g.add(spinner); spinner.rotation.z = .2; if (p.shape) { s.rotation.z = 0; spinner.add(s); } if (p.star2) suns.push([p.star2, .42, V3(6.6, 2.9, -9.5)]);
   const ups = []; for (const [c, r, at] of suns) { const sm = starMat(c, '#fff0c8', 3), o = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), sm); o.position.copy(at); const a = glow(c, r * 7, .75); a.position.copy(at); g.add(o, a); ups.push((t) => sm.uniforms.t.value = t); }
   if (p.siblings) for (let i = 0; i < 4; i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(.12 + .05 * (i % 2), 32, 24), exoMat(['rock', 'ocean', 'rock', 'gas'][i], LIGHT)); e.position.set(-3.4 + i * 1.55, 1.55 + .3 * Math.sin(i * 2), -3 - i * .5); g.add(e); }
+  if (p.ring) { const q = new THREE.Mesh(new THREE.RingGeometry(1.98, 2.08, 160), new THREE.MeshBasicMaterial({ color: '#c8d2da', transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false })); q.rotation.x = Math.PI / 2; spinner.add(q); }
+  for (let i = 0; i < (p.moons || 0); i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(i ? .07 : .11, 24, 16), new THREE.MeshStandardMaterial({ color: '#d5dade', roughness: 1 })); g.add(e); ups.push((t) => { const a = t * (i ? .3 : .2) + i * 2.6, r = i ? 1.75 : 2.45; e.position.set(Math.cos(a) * r, .5 + i * .55, Math.sin(a) * r); }); }
   const streaks = []; if (p.style === 'blue') { const n = 420, ps = new Float32Array(n * 6), r = rand(2), sd = Array.from({ length: n }, () => [r() * 6.283, (r() - .5) * 1.7, 1.03 + r() * .1, .03 + r() * .09]); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(ps, 3)); const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#e6f4ff', transparent: true, opacity: .5, blending: THREE.AdditiveBlending })); l.frustumCulled = false; g.add(l); ups.push((t) => { sd.forEach((q, i) => { const a = q[0] + t * (.5 + q[2]), c = Math.sqrt(Math.max(0, 1 - q[1] ** 2 * .98)) * q[2]; ps.set([Math.cos(a) * c, q[1] * q[2], -Math.sin(a) * c, Math.cos(a - q[3]) * c, q[1] * q[2], -Math.sin(a - q[3]) * c], i * 6); }); geo.attributes.position.needsUpdate = true; }); }
-  return { group: g, radius: 1.12, lit: 1, update(dt, t) { s.rotation.y += dt * .06; if (m.uniforms) m.uniforms.t.value = t; ups.forEach((f) => f(t)); } };
+  return { group: g, radius: p.puff ? 1.2 : 1.12, wide: p.ring ? 1.9 : 0, lit: 1, pitch: p.ring ? .3 : 0, update(dt, t) { s.rotation.y += dt * (p.spin || .06); if (m.uniforms) m.uniforms.t.value = t; ups.forEach((f) => f(t)); } };
 }
 function makeGalaxy(p) {
   const g = new THREE.Group(), n = 26000, ps = new Float32Array(n * 3), cs = new Float32Array(n * 3), ss = new Float32Array(n), r = rand(p.blue ? 21 : 11), c = new THREE.Color(), gs = () => (r() + r() + r() - 1.5) / 1.5, arms = 2, tw = p.blue ? 3.3 : 3.9;
@@ -107,6 +116,48 @@ function makeNebula() {
   const cl = points(ps, cs, ss, { map: softTex() }); cl.material.vertexShader = cl.material.vertexShader.replace('90.', '520.'); g.add(cl);
   const babies = []; for (let i = 0; i < 26; i++) { const q = i < 5 ? .22 : 1.5, b = glow(i % 4 ? '#cfe2ff' : '#ffe6b8', i < 5 ? .5 : .1 + r() * .22, 1); b.position.set((r() - .5) * q * 1.6, (r() - .5) * q, (r() - .2) * q * .7); g.add(b); babies.push([b, b.scale.x, r() * 6]); }
   return { group: g, radius: 1.35, sway: 1, update(dt, t) { babies.forEach(([b, s, o]) => b.scale.setScalar(s * (1 + .18 * Math.sin(t * 2 + o)))); } };
+}
+/** Whirlpool Galaxy: the real photo, with twinkling stars in front and behind. */
+function makeWhirlpool() {
+  const g = new THREE.Group(), tilt = new THREE.Group(), r = rand(51), n = 700, ps = new Float32Array(n * 3), cs = new Float32Array(n * 3), ss = new Float32Array(n), c = new THREE.Color(); g.add(tilt); tilt.rotation.x = -.3;
+  const ph = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshBasicMaterial({ map: tex('m51c'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: '#d8d8d8' })); ph.position.y = -.05; tilt.add(ph);
+  for (let i = 0; i < n; i++) { const arm = i % 2, u = r(), a = 1.2 + u * 5.2 + arm * Math.PI, d = .12 + u * .72; ps.set([.18 + Math.cos(a) * d * .78 + (r() - .5) * .12, -.33 + Math.sin(a) * d * 1.05 + (r() - .5) * .12, (r() - .5) * .12], i * 3); (i % 6 ? c.setRGB(.7, .82, 1) : c.setRGB(1, .45, .65)).multiplyScalar(.1 + .5 * r() ** 3).toArray(cs, i * 3); ss[i] = .02 + r() * .03; }
+  tilt.add(points(ps, cs, ss)); const cg = glow('#ffe2b8', .55, .5); cg.position.set(.02, -.35, .02); tilt.add(cg);
+  return { group: g, radius: 1.45, sway: 1, update(dt, t) { cg.scale.setScalar(.55 + .03 * Math.sin(t)); } };
+}
+/** Helix Nebula: the real photo with glowing gas around it in 3D. */
+function makeHelix() {
+  const g = new THREE.Group(), r = rand(5), c = new THREE.Color(), n = 3200, ps = new Float32Array(n * 3), cs = new Float32Array(n * 3), ss = new Float32Array(n), gs = () => (r() + r() + r() - 1.5) / 1.5, a0 = new THREE.Color('#3fd8d0'), a1 = new THREE.Color('#ffb050'), a2 = new THREE.Color('#ff3a28');
+  for (let i = 0; i < n; i++) { const a = r() * 6.283, two = i % 2, d = i % 6 === 0 ? r() * .6 : .78 + gs() * .3 + two * .16, x = Math.cos(a) * d * 1.12, y = Math.sin(a) * d * .95, u = Math.min(1, Math.max(0, (d - .35) / .85)); ps.set([x, y, gs() * .16 + (two ? .22 : -.22) * Math.sin(a + 1)], i * 3); (u < .5 ? c.copy(a0).lerp(a1, u * 2) : c.copy(a1).lerp(a2, u * 2 - 1)).multiplyScalar(i % 3 ? .05 : .35 * r() ** 2).toArray(cs, i * 3); ss[i] = i % 3 ? .22 + r() * .2 : .025 + r() * .03; }
+  const gas = points(ps, cs, ss, { map: softTex() }); g.add(gas); const ph = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 3.5), new THREE.MeshBasicMaterial({ map: tex('p_helix'), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); g.add(ph); const st = glow('#dff0ff', .3, 1); g.add(st);
+  return { group: g, radius: 1.35, sway: 1, update(dt, t) { gas.rotation.z += dt * .012; st.scale.setScalar(.3 + .04 * Math.sin(t * 3)); } };
+}
+
+// ---------- space machines: NASA 3D models ----------
+const glb = new GLTFLoader(), MODELS = {}, loadModel = (n) => (MODELS[n] ||= glb.loadAsync(`models/${n}.glb`).then((m) => m.scene));
+/** Mars all around: a dusty sky and stony ground. The dust hides where the ground ends. */
+function marsGround() {
+  const g = new THREE.Group(), sky = new THREE.Color('#c98a5c'), G = new THREE.PlaneGeometry(120, 120, 120, 120), pos = G.attributes.position; G.rotateX(-Math.PI / 2);
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), d = Math.hypot(x, z); pos.setY(i, Math.max(0, Math.min(1, (d - 4) / 14)) * (1.1 * Math.sin(x * .21 + 1) * Math.sin(z * .17) + .5 * Math.sin(x * .5 + z * .37)) + Math.max(0, d - 26) * .06 * (1 + Math.sin(Math.atan2(z, x) * 5))); } G.computeVertexNormals();
+  g.add(new THREE.Mesh(G, new THREE.ShaderMaterial({ uniforms: { s: { value: sky }, l: { value: LIGHT } }, vertexShader: `varying vec3 w,n;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;n=normal;gl_Position=projectionMatrix*viewMatrix*q;}`,
+    fragmentShader: NOISE + `uniform vec3 s,l;varying vec3 w,n;void main(){if(length(w.xz)>50.)discard;vec3 p=vec3(w.x,0.,w.z);float a=fbm(p*.5),b=fbm(p*2.3+4.),k=noise(p*22.),d=length(w.xz);vec3 c=mix(vec3(.34,.13,.055),vec3(.62,.31,.16),smoothstep(.25,.7,a*.6+b*.5));c*=.72+.5*k*b+.18*noise(p*60.);float peb=smoothstep(.72,.8,noise(p*34.));c=mix(c,vec3(.24,.12,.08),peb*.5);c*=.35+.85*max(0.,dot(normalize(n),l)*1.5);c*=1.-.62*smoothstep(1.25,.45,length((w.xz-vec2(-.3,-.25))*vec2(1.,1.25)));c=mix(c,s,smoothstep(5.,42.,d));gl_FragColor=vec4(c,1.);${OUT}}` })));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(58, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { s: { value: sky } }, vertexShader: `varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `uniform vec3 s;varying vec3 p;void main(){float h=normalize(p).y;vec3 c=mix(s,vec3(.42,.27,.2),smoothstep(0.,.75,h));float u=max(0.,dot(normalize(p),normalize(vec3(.8,.5,.6))));c+=vec3(.75,.85,1.)*(.25*pow(u,18.)+smoothstep(.9994,.9998,u)*2.);gl_FragColor=vec4(c,1.);${OUT}}` })));
+  const r = rand(14), n = 260, m = new THREE.InstancedMesh(lump(3, .12, false, 2), new THREE.MeshStandardMaterial({ color: '#7a4630', roughness: 1, flatShading: true }), n), M = new THREE.Matrix4(), q = new THREE.Quaternion(); for (let i = 0; i < n; i++) { const a = r() * 6.283, d = 2.3 + r() ** 1.5 * 17, z = .025 + r() ** 6 * .2; q.setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6)); M.compose(V3(Math.cos(a) * d, z * .25, Math.sin(a) * d), q, V3(z * 1.3, z * .8, z)); m.setMatrixAt(i, M); } g.add(m); return g;
+}
+function makeCraft(p, far) {
+  if (far && p.back === 'mars') return makeGlobe({ id: 'mars', tex: 'mars', atm: '#ffb48a' });
+  const g = new THREE.Group(), s = new THREE.Group(), ups = []; g.add(s);
+  loadModel(p.model).then((src) => { const o = src.clone(true), b = new THREE.Box3().setFromObject(o), c = b.getCenter(V3()), z = b.getSize(V3()); if (p.model === 'voyager') { c.set(0, 0, 0); let n = 0; const v = V3(); o.updateMatrixWorld(true); o.traverse((q) => { if (q.isMesh) for (let i = 0; i < q.geometry.attributes.position.count; i += 7) { c.add(v.fromBufferAttribute(q.geometry.attributes.position, i).applyMatrix4(q.matrixWorld)); n++; } }); c.divideScalar(n); } // the long arm sticks out, so center on the dish
+    const k = (p.model === 'voyager' ? 3.5 : 2.3) / Math.max(z.x, z.y, z.z);
+    o.traverse((q) => { if (!q.isMesh) return; if (q.isSkinnedMesh) { q.visible = false; return; } /* one loose cable */ q.frustumCulled = false; { q.material = q.material.clone(); q.material.metalness = Math.min(.45, q.material.metalness); q.material.roughness = Math.max(.42, q.material.roughness); q.material.side = THREE.DoubleSide; q.material.envMapIntensity = p.back === 'mars' ? .15 : p.model === 'voyager' ? .5 : 1; }
+      if (p.model === 'iss') { q.updateWorldMatrix(true, false); const G = q.geometry = q.geometry.index ? q.geometry.toNonIndexed() : q.geometry.clone(), P = G.attributes.position, C = new Float32Array(P.count * 3), v = V3(), gold = new THREE.Color('#d08a34'), white = new THREE.Color('#e8eaee');
+        for (let i = 0; i < P.count; i += 3) { let far = 0, out = 0; for (let j = 0; j < 3; j++) { v.fromBufferAttribute(P, i + j).applyMatrix4(q.matrixWorld); far = Math.max(far, Math.abs(v.y - c.y)); out = Math.max(out, Math.abs(v.z - c.z)); } const k = out > z.z * .24 && far > z.y * .09 ? gold : white; for (let j = 0; j < 3; j++) k.toArray(C, (i + j) * 3); } G.setAttribute('color', new THREE.BufferAttribute(C, 3)); q.material.vertexColors = true; q.material.color.set('#ffffff'); } });
+    const w = new THREE.Group(); o.position.sub(c);  w.add(o); w.scale.setScalar(k); if (p.back === 'mars') { w.position.y = z.y * k / 2 - 1; } s.add(w); }).catch(() => {});
+  if (p.model === 'iss') s.rotation.set(.35, .5, 0); if (p.model === 'hubble') s.rotation.set(.5, .2, .55); if (p.model === 'voyager') s.rotation.set(.35, 0, .1); if (p.model === 'webb') s.rotation.set(.12, 0, 0);
+  if (p.back === 'earth') { const e = makeGlobe({ id: 'earth', tex: 'earth', clouds: 'earthclouds', atm: '#6db8ff' }); if (far) { e.group.scale.setScalar(2.2); e.group.position.set(-1.4, -2.9, -3.6); } else { e.group.scale.setScalar(13); e.group.position.set(-3, -15.6, -7); } g.add(e.group); ups.push((dt, t) => e.update(dt * .25, t)); }
+  if (p.back === 'mars') { const m = marsGround(); m.position.y = -1; g.add(m, new THREE.HemisphereLight('#ffdcbc', '#8a4a2c', 1.5)); }
+  if (p.model === 'voyager') { const sun = glow('#fff4d8', 1.1, 1); sun.position.set(-7, 3.2, -16); g.add(sun); }
+  return { group: g, radius: p.back === 'mars' ? 1.35 : 1.12, wide: p.back === 'mars' ? 1.45 : 0, lit: 1, light: p.model === 'voyager' ? V3(-.4, .5, .9) : p.model === 'webb' ? V3(.3, .5, .9) : undefined, yaw: p.yaw || 0, pitch: p.back === 'mars' ? .16 : p.back ? .2 : .1, low: p.back === 'mars' ? .03 : p.back ? -.12 : undefined, update(dt, t) { if (p.back !== 'mars') s.rotation.y += dt * .05; ups.forEach((f) => f(dt, t)); } };
 }
 function makeSupernova() {
   const g = new THREE.Group(), sm = starMat('#ff5a1e', '#ffd08a', 1.8, .1), s = new THREE.Mesh(new THREE.SphereGeometry(.55, 64, 48), sm), halo = glow('#ff7a30', 3, .6), flash = glow('#ffffff', 1, 0), core = glow('#a8d8ff', .3, 0); g.add(s, halo, flash, core);
@@ -134,7 +185,8 @@ function makePulsar() {
   for (let i = 0; i < 10; i++) for (const L of [.85, 1.35]) { const pts = []; for (let j = 0; j <= 40; j++) { const th = .32 + (Math.PI - .64) * j / 40, r = L * Math.sin(th) ** 2; pts.push(V3(Math.sin(th) * r, Math.cos(th) * r, 0)); } const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#8a7bff', transparent: true, opacity: .4, blending: THREE.AdditiveBlending })); l.rotation.y = i * .6283; ax.add(l); }
   return { group: g, radius: 1.5, update(dt, t) { m.uniforms.t.value = bm.uniforms.t.value = t; sp.rotation.y += dt * 4.2; } };
 }
-export function makeBody(p) { return ({ globe: makeGlobe, rock: makeRock, comet: makeComet, exo: makeExo, star: makeStar, nebula: makeNebula, supernova: makeSupernova, whitedwarf: makeWhiteDwarf, pulsar: makePulsar, galaxy: makeGalaxy }[p.kind] || makeBlackHoleFar)(p); }
+/** far = seen through the cockpit window (simpler backgrounds). */
+export function makeBody(p, far) { return ({ globe: makeGlobe, rock: makeRock, comet: makeComet, exo: makeExo, star: makeStar, nebula: makeNebula, supernova: makeSupernova, whitedwarf: makeWhiteDwarf, pulsar: makePulsar, galaxy: makeGalaxy, snowman: makeSnowman, helix: makeHelix, whirlpool: makeWhirlpool, craft: makeCraft }[p.kind] || makeBlackHoleFar)(p, far); }
 /** Far-away picture of the black hole for the cockpit window. */
 function makeBlackHoleFar() { const g = new THREE.Group(), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex('img/t_blackhole.jpg'), color: '#b8a89a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.set(4.4, 3.3, 1); g.add(s); return { group: g, radius: 1.6, update() {} }; }
 
