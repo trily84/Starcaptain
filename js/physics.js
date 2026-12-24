@@ -24,8 +24,9 @@ export function step(s, dt) {
     let ax = -ux * g, ay = -uy * g;
     if (s.on && s.dv > 0) {
       const c = Math.cos(s.tilt), k = Math.sin(s.tilt);
-      ax += (ux * c + uy * k) * s.acc; ay += (uy * c - ux * k) * s.acc;
-      s.dv = Math.max(0, s.dv - s.acc * h); if (!s.dv) s.on = false;
+      const thr = s.acc * (s.thr ?? 1), push = thr * (s.aim ?? 1); // thr: throttle, aim: how much of the push goes the right way
+      ax += (ux * c + uy * k) * push; ay += (uy * c - ux * k) * push;
+      s.dv = Math.max(0, s.dv - thr * h); if (!s.dv) s.on = false;
     }
     s.vx += ax * h; s.vy += ay * h; s.x += s.vx * h; s.y += s.vy * h; s.t += h;
     if (Math.hypot(s.x, s.y) < R) {

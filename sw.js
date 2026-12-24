@@ -1,5 +1,5 @@
 // Makes the game work without internet. After adding or removing files, update FILES and raise the CACHE number.
-const CACHE = 'star-captain-v2';
+const CACHE = 'star-captain-v3';
 const FILES = [
   '/',
   '/css/style.css',
@@ -114,8 +114,10 @@ const FILES = [
   '/img/venusclouds.jpg',
   '/img/vesta.jpg',
   '/img/waternormals.jpg',
+  '/js/ascent.js',
   '/js/audio.js',
   '/js/bodies.js',
+  '/js/cabin.js',
   '/js/cloud.js',
   '/js/cockpit.js',
   '/js/core.js',
@@ -128,6 +130,7 @@ const FILES = [
   '/js/physics.js',
   '/js/school.js',
   '/js/ships.js',
+  '/js/stick.js',
   '/lib/BufferGeometryUtils.js',
   '/lib/GLTFLoader.js',
   '/lib/Reflector.js',
