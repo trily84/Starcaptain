@@ -13,6 +13,7 @@ import { preloadPad } from './pad.js';
 import * as V from './avatar.js';
 import * as A from './audio.js';
 import * as Cloud from './cloud.js';
+import { onReturn } from './resume.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], ui = $('#ui'), modal = $('#modal'), flashEl = $('#flash');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -47,7 +48,7 @@ const cloudText = () => (Cloud.status() === 'ok' ? 'Saved online' : 'Saved on th
 { const k = Cloud.local.get('sc:last'), r = k && Cloud.read(k); if (r) { me = k; meName = r.name; setS(r.data); setTimeout(() => Cloud.pull(k), 300); } }
 A.setMuted(!!S.mute); A.tryStart();
 
-let cleanup = null, screen = '';
+let cleanup = null, screen = '', place = '';
 function show(name, html, stage) { A.stop(); A.rumble(0); if (cleanup) { cleanup(); cleanup = null; } modal.innerHTML = ''; flashEl.style.opacity = 0; screen = name; ui.innerHTML = html; { const c = $('.stars b', ui); if (c) c.textContent = S.stars; } if (stage) setStage(stage()); wireTop(); }
 const quiet = () => S.mute || !A.isLive(), muteBtn = () => `<button class="round" data-mute aria-label="Sound on or off">${quiet() ? I.mute : I.spk}</button>`;
 addEventListener('audio', () => { const m = $('[data-mute]', ui), h = $('#tapm', ui); if (m) m.innerHTML = quiet() ? I.mute : I.spk; if (h) h.hidden = A.isLive() || S.mute; });
@@ -246,7 +247,7 @@ function goFly(id) {
 
 // ---------- destination ----------
 function goDest(id, stars = 0) {
-  const p = PLACES.find((q) => q.id === id), fresh = !S.stamps.includes(id); if (fresh) { S.stamps.push(id); save(); } let D;
+  place = id; const p = PLACES.find((q) => q.id === id), fresh = !S.stamps.includes(id); if (fresh) { S.stamps.push(id); save(); } let D;
   show('dest', `<div class="top"><button class="round" id="mp" aria-label="Star map">${I.map}</button><span class="sp"></span>${muteBtn()}</div><div class="panel"><div class="dt"><h1>${esc(p.name)}</h1><p>${esc(p.tag)}</p></div><div class="scroll"><div class="acts"></div>${p.pics ? `<div class="ph">${p.pics.map((q, i) => `<button data-i="${i}"><img src="img/${q[0]}.jpg" alt=""><span>Real photo</span></button>`).join('')}</div>` : ''}${p.facts.map((f, i) => { const fun = f[0] === '*'; return `<div class="fact ${fun ? 'fun' : ''}" data-f="f_${p.id}_${i}">${spk(`f_${p.id}_${i}`)}<span>${fun ? '<em>Fun fact!</em>' : ''}${esc(f.replace(/^\*/, ''))}</span></div>`; }).join('')}<div class="stats"><div>${I.far}<span>${esc(p.far)}</span></div><div>${I.yr}<span>${p.cat === 'deep' || p.cat === 'craft' ? '' : p.cat === 'moons' ? 'One trip around: ' : 'One year: '}${esc(p.year)}</span></div><div>${I.hot}<span>${esc(p.temp)}</span></div></div>${p.art ? `<p class="note">${typeof p.art === 'string' ? p.art : 'This is a computer picture. This planet is too far away for a real photo.'}</p>` : p.kind === 'craft' ? `<p class="note">This is a real NASA 3D model.${p.back === 'mars' ? ' The ground is a computer drawing.' : ''}</p>` : p.kind === 'globe' && p.id !== 'earth' ? `<p class="note">This globe is made from real pictures taken by spaceships.${p.guess ? ' Only one side has ever been photographed, so the other side is a guess.' : ''}</p>` : ''}</div><div class="foot">${id === 'earth' ? `<button class="btn alt" id="gr">${I.home}Garage</button>` : ''}<button class="btn" id="nx">${I.map}${id === 'earth' ? 'Star map' : 'Fly somewhere new'}</button></div></div>${stars ? `<div class="earn">${I.star}+${stars}</div>` : ''}${fresh ? `<div class="get"><img src="img/t_${id}.jpg" alt=""></div>` : ''}`, () => (D = destStage(p, () => $('.panel', ui))));
   onDrag = (dx, dy) => D.drag(dx, dy); onZoom = (k) => D.zoomBy(k); wireSay(); addEventListener('voice', mark); cleanup = () => removeEventListener('voice', mark); function mark(e) { $$('.fact', ui).forEach((f) => f.classList.toggle('on', f.dataset.f === e.detail)); }
   $$('.fact', ui).forEach((f) => { f.onclick = () => $('.spk', f).click(); }); const ac = $('.acts', ui); (D.actions || []).forEach((a) => { const b = document.createElement('button'); b.className = 'btn alt'; b.textContent = a.label; b.onclick = () => { const r = a.run(); b.textContent = r ? a.alt : a.label; A.sfx.pick(); }; ac.append(b); }); if (!ac.children.length) ac.remove(); if (D.body && 'jump' in D.body) D.body.onBoom = () => setTimeout(() => screen === 'dest' && A.sfx.boom(), 1050);
@@ -255,8 +256,18 @@ function goDest(id, stars = 0) {
 }
 
 addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && document.activeElement?.matches?.('.eng')) document.activeElement.click(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { A.stop(); A.rumble(0); if (me) Cloud.sync(me, true); } else if (me) Cloud.pull(me); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { A.stop(); A.rumble(0); if (me) Cloud.sync(me, true); } });
+const again = () => { if (me) Cloud.pull(me); };
+onReturn({ short: again, offline: again,
+  before() { if (me) try { sessionStorage.setItem('sc:back', JSON.stringify([screen, place])); } catch {} },
+  cover() { A.stop(); A.rumble(0); const d = document.createElement('div'); d.className = 'load'; d.style.cssText = 'position:fixed;z-index:99;background:#05070c;color:#fff'; d.setAttribute('role', 'status'); d.innerHTML = '<h1>Star Captain</h1><p>Getting your spaceship ready</p>'; document.body.append(d); return () => d.remove(); } });
+/** After such a reload: fetch the newest save first, then open the screen the kid was on. */
+async function reopen() {
+  let b = null; try { b = JSON.parse(sessionStorage.getItem('sc:back')); sessionStorage.removeItem('sc:back'); } catch {}
+  if (!me || !b) return goTitle(); await Promise.race([Cloud.pull(me), new Promise((f) => setTimeout(f, 5000))]);
+  const [s, id] = b; if (s === 'garage' || s === 'school') goGarage(); else if (s === 'launch') goLaunch(); else if (s === 'map' || s === 'fly') goMap(); else if (s === 'dest' && S.stamps.includes(id)) goDest(id); else goTitle();
+}
 for (const t of ['earth', 'earthclouds']) tex(t, t === 'earth');
-A.load('core').catch(() => {}); goTitle(); setTimeout(preloadPad, 1500); startLoop();
+A.load('core').catch(() => {}); reopen(); setTimeout(preloadPad, 1500); startLoop();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((r) => { if (!navigator.connection?.saveData) setTimeout(() => r.active?.postMessage('fill'), 20000); }).catch(() => {});
 window.__game = { goTitle, goGarage, goSchool, goLaunch, goMap, goFly, goDest, goPassport, goWho, goAvatar, pick, getStage, S, Cloud }; // handy for testing

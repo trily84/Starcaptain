@@ -149,6 +149,7 @@ const FILES = [
   '/js/main.js',
   '/js/pad.js',
   '/js/physics.js',
+  '/js/resume.js',
   '/js/school.js',
   '/js/ships.js',
   '/js/stick.js',
