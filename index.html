@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Star Captain</title>
+<meta name="description" content="Star Captain: build a rocket, learn about gravity, launch from Earth and visit 31 places in space.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Star Captain">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#05070c">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="ui"><div class="load"><h1>Star Captain</h1><p>Getting your spaceship ready</p></div></div>
+<div id="flash"></div>
+<div id="modal"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

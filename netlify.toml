@@ -1,0 +1,21 @@
+# Plain files, no build step.
+[build]
+  publish = "."
+
+# Saves go through this site's own address, so tablets that block supabase.co still work.
+[[redirects]]
+  from = "/db/*"
+  to = "https://pztjuavctfjvpcwisofa.supabase.co/rest/v1/:splat"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    X-Content-Type-Options = "nosniff"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
