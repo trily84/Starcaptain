@@ -15,7 +15,6 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#05070c">
 <link rel="stylesheet" href="css/style.css">
-<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
 <canvas id="gl" aria-hidden="true"></canvas>
@@ -23,8 +22,24 @@
 <div id="flash"></div>
 <div id="modal"></div>
 <script>
-// A device without 3D graphics would wait forever, so say so.
-try { var gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw 0; var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (e) { document.querySelector('.load p').textContent = 'This device or browser cannot show 3D graphics. Please try another one.'; }
+// Plain old script on purpose: it must run even where the game itself cannot, so nobody waits in front of a frozen page.
+(function () {
+  var wait = document.querySelector('.load p'), first = '', done = false;
+  function on() { return document.querySelector('#ui .load'); } // still the loading page
+  function tell(text, retry) {
+    if (!on() || done) return; done = !retry; wait.textContent = text;
+    if (first) { var d = document.createElement('small'); d.style.cssText = 'opacity:.7;user-select:text;-webkit-user-select:text;max-width:90vw;overflow-wrap:anywhere'; d.textContent = first + ' | ' + (navigator.userAgent.match(/(OS|Version|Chrome|Silk)[ \/][\d_.]+/g) || []).join(' '); wait.parentNode.appendChild(d); done = true; }
+    var b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Try again'; b.onclick = again; wait.parentNode.appendChild(b); done = true;
+  }
+  // forget the stored copy of the game (never the saves) and load everything fresh
+  function again() { this.disabled = true; var go = function () { location.reload(); }; setTimeout(go, 3000); try { Promise.all([caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }), navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); })]).then(go, go); } catch (e) { go(); } }
+  window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') first = first || 'Could not load ' + e.target.getAttribute('src'); else if (e.message) first = first || e.message + ' ' + String(e.filename || '').split('/').pop() + ':' + e.lineno; else return; setTimeout(function () { tell('The game could not start.', true); }, 1500); }, true);
+  window.addEventListener('unhandledrejection', function (e) { first = first || String((e.reason && e.reason.message) || e.reason); });
+  setTimeout(function () { tell('This is taking long. Please check the internet.', true); }, 30000);
+  try { var gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw 0; var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (e) { done = true; wait.textContent = 'This device is too old for the 3D pictures in this game. On an iPad, it needs iPadOS 15 or newer.'; }
+  // drawing helper that Safari 15 does not have yet
+  var P = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype; if (P && !P.roundRect) P.roundRect = function (x, y, w, h, r) { if (r && r.length) r = r[0]; if (w < 0) { x += w; w = -w; } if (h < 0) { y += h; h = -h; } r = Math.max(0, Math.min(r || 0, w / 2, h / 2)); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); };
+})();
 </script>
 <script type="module" src="js/main.js"></script>
 </body>

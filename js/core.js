@@ -1,5 +1,5 @@
 // Shared 3D helpers: one renderer, one "stage" on screen at a time.
-import * as THREE from 'three';
+import * as THREE from '../lib/three.module.min.js';
 import { RoomEnvironment } from '../lib/RoomEnvironment.js';
 
 export const canvas = document.getElementById('gl');

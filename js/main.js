@@ -268,6 +268,6 @@ async function reopen() {
   const [s, id] = b; if (s === 'garage' || s === 'school') goGarage(); else if (s === 'launch') goLaunch(); else if (s === 'map' || s === 'fly') goMap(); else if (s === 'dest' && S.stamps.includes(id)) goDest(id); else goTitle();
 }
 for (const t of ['earth', 'earthclouds']) tex(t, t === 'earth');
-A.load('core').catch(() => {}); reopen(); setTimeout(preloadPad, 1500); startLoop();
+A.load('core').catch(() => {}); reopen().catch(goTitle); setTimeout(preloadPad, 1500); startLoop();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((r) => { if (!navigator.connection?.saveData) setTimeout(() => r.active?.postMessage('fill'), 20000); }).catch(() => {});
 window.__game = { goTitle, goGarage, goSchool, goLaunch, goMap, goFly, goDest, goPassport, goWho, goAvatar, pick, getStage, S, Cloud }; // handy for testing
