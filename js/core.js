@@ -14,7 +14,7 @@ const pm = new THREE.PMREMGenerator(renderer);
 export const envMap = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const SKY = `vec3 sky(vec3 d,vec3 s,float h){float y=max(d.y,0.);vec3 z=mix(vec3(.10,.27,.62),vec3(.004,.010,.035),h),m=mix(vec3(.34,.56,.88),vec3(.02,.06,.18),h),o=mix(vec3(.92,.90,.86),vec3(.36,.58,.86),h);vec3 c=mix(o,m,smoothstep(0.,mix(.16,.10,h),y));c=mix(c,z,smoothstep(.08,mix(.75,.35,h),y));float g=max(0.,dot(d,s));c+=vec3(1.,.72,.42)*(pow(g,6.)*.22+pow(g,40.)*.45)*(1.-.7*h);return c;}`;
+export const SKY = `vec3 sky(vec3 d,vec3 s,float h){float y=max(d.y,0.);vec3 z=mix(vec3(.10,.27,.62),vec3(.004,.010,.035),h),m=mix(vec3(.34,.56,.88),vec3(.02,.06,.18),h),o=mix(vec3(.92,.90,.86),vec3(.36,.58,.86),h);vec3 c=mix(o,m,smoothstep(0.,mix(.16,.10,h),y));c=mix(c,z,smoothstep(.08,mix(.75,.35,h),y));float g=max(0.,dot(d,s));c+=vec3(1.,.72,.42)*(pow(g,6.)*.22+pow(g,40.)*.45)*(1.-.7*h);return c;}`;
 export const SUN = new THREE.Vector3(-.62, .5, .62).normalize();
 /** Morning sky with a real sun, used both as the backdrop and as what shiny metal reflects. */
 export function skyDome(sunDisc = 0) {

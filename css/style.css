@@ -119,3 +119,6 @@ input[type=range]{-webkit-appearance:none;appearance:none;flex:1;height:22px;bor
 @media(orientation:landscape) and (max-height:480px){.home{padding-top:58px}.home h1{font-size:34px}.home .ask{margin:2px 0 10px;font-size:18px}.card{width:128px;padding:7px 7px 9px;border-radius:20px}.card b{font-size:17px}.card .pl1{font-size:54px}}
 .faces button{padding:5px}.faces img{border-radius:12px}.faces{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}.faces.three{grid-template-columns:repeat(3,1fr)}.faces.three button{padding-bottom:8px}.ex button{display:flex;gap:8px;align-items:center}.ex i{width:22px;height:22px;border-radius:50%;border:2px solid rgba(0,0,0,.25)}#ld:empty{display:none}
 .round.pp{position:relative}.round.pp em{position:absolute;right:-5px;top:-5px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--go);color:#241003;font:800 13px/22px Lexend,sans-serif}
+/* after the splashdown the capsule stays in sight above (or beside) the box */
+#modal.low{background:none;place-items:end center}#modal.low .dlg{gap:10px;padding:18px;max-width:440px}#modal.low h1{font-size:26px}
+@media(orientation:landscape){#modal.low{place-items:center end}#modal.low .dlg{max-width:min(380px,42vw)}}
