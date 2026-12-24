@@ -66,7 +66,7 @@ export async function sync(k, keep) {
 }
 /** Fetch what other devices did, then send what this one did. */
 export async function pull(k) {
-  try { const a = await find(k), r = get(k); if (a && r && a.rev !== r.rev) { const m = merge(r.data, a.data || {}); r.rev = a.rev; r.dirty = canon(m) !== canon(merge(a.data || {}, {})); r.data = m; put(k, r); onMerge(k, m); } else if (!a && r) { r.rev = null; r.dirty = true; put(k, r); } } catch { tell('wait'); return; }
+  try { const a = await find(k), r = get(k); if (a && r && a.rev !== r.rev) { const m = merge(r.data, a.data || {}); r.rev = a.rev; r.dirty = canon(m) !== canon(merge(a.data || {}, {})); r.data = m; put(k, r); onMerge(k, m); } else if (!a && r) { r.rev = null; r.dirty = true; put(k, r); } } catch { tell(get(k)?.dirty ? 'wait' : 'ok'); return; }
   await sync(k);
 }
 export const flushAll = () => { for (const p of players()) if (get(p.key)?.dirty) sync(p.key); };
