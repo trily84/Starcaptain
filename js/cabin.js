@@ -1,6 +1,6 @@
 // The inside of the ship: a heavy ribbed arch, side struts, overhead console and a curved bank of screens.
 // Used by the flight (cockpit.js) and by the launch (launch.js, which asks for one big map screen).
-import { THREE, canvasTex, rand, bake } from './core.js';
+import { THREE, renderer, size, canvasTex, rand, bake, lite, lost, paper, paint } from './core.js';
 import { RoundedBoxGeometry } from '../lib/RoundedBoxGeometry.js';
 import { drawLogo } from './ships.js';
 import { makeStick } from './stick.js';
@@ -9,13 +9,37 @@ import { makeStick } from './stick.js';
 export function makeCabin(camera, cfg, opt = {}) {
   // ---------- the cockpit itself: a heavy ribbed arch, side struts, overhead console and a curved bank of screens ----------
   const LA = opt.launch, api = { win: null, map: null }, cab = new THREE.Group(); camera.add(cab); const key = new THREE.PointLight('#7fb6e8', .7, 2.2, 1.6), warm = new THREE.PointLight('#ff9a4a', .12, 1.6, 1.6), fill = new THREE.PointLight('#e2e8f0', 1.5, 4, 1.2); cab.add(key, warm, fill);
-  const stick = makeStick(), screens = {}; let leds = [], lamps = null, built = null; const lc = new THREE.Color(), ledM = new THREE.MeshBasicMaterial(); const SR = 1.6;
+  const stick = makeStick(), screens = {}; let leds = [], lamps = null, built = null; const lc = new THREE.Color(), ledM = new THREE.MeshBasicMaterial(); const SR = lite ? 1 : 1.6;
   for (const [n, w, h] of [['ship', 200, 240], ['nav', 320, 240], ['mid', 260, 260], ['eng', 320, 240], ['sys', 200, 240], ['mini', 200, 130], ...(LA ? [['info', 400, 280]] : [])]) { const c = document.createElement('canvas'); c.width = w * SR; c.height = h * SR; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData.own = 1; const g = c.getContext('2d'); g.scale(SR, SR); screens[n] = { c, g, t, w, h }; }
   const worn = canvasTex(512, 512, (g, w) => { const q = rand(77); g.fillStyle = '#80868d'; g.fillRect(0, 0, w, w); for (let i = 0; i < 700; i++) { const v = 70 + q() * 120 | 0; g.fillStyle = `rgba(${v},${v + 3},${v + 7},.13)`; g.fillRect(q() * w, q() * w, 2 + q() * 90, 1 + q() * 12); } g.strokeStyle = 'rgba(12,14,18,.75)'; g.lineWidth = 3; for (const y of [0, 128, 210, 330, 420]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } for (const x of [0, 170, 300, 410]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, w); g.stroke(); } for (let i = 0; i < 160; i++) { g.strokeStyle = `rgba(220,228,236,${.08 + q() * .22})`; g.lineWidth = .6 + q(); const x = q() * w, y = q() * w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (q() - .5) * 60, y + (q() - .5) * 24); g.stroke(); } g.fillStyle = '#2b2f35'; for (let i = 0; i < 40; i++) g.fillRect((q() * 32 | 0) * 16 + 5, (q() * 32 | 0) * 16 + 5, 4, 4); }); worn.wrapS = worn.wrapT = THREE.RepeatWrapping;
-  const MT = (color, metalness = .75, roughness = .42) => new THREE.MeshStandardMaterial({ color, metalness, roughness, map: worn, bumpMap: worn, bumpScale: .8 }), frameM = MT('#59616b'), plateM = MT('#7b858f', .8, .36), darkM = MT('#2c3138', .7, .5), rubber = new THREE.MeshStandardMaterial({ color: '#0b0d10', roughness: .85, metalness: .1 }), strip = new THREE.MeshBasicMaterial({ color: '#86f4f6', toneMapped: false }), ledG = new THREE.BoxGeometry(1, 1, 1);
+  const MT = (color, metalness = .75, roughness = .42) => new THREE.MeshStandardMaterial({ color, metalness, roughness, map: worn, ...(lite ? {} : { bumpMap: worn, bumpScale: .8 }) }), frameM = MT('#59616b'), plateM = MT('#7b858f', .8, .36), darkM = MT('#2c3138', .7, .5), rubber = new THREE.MeshStandardMaterial({ color: '#0b0d10', roughness: .85, metalness: .1 }), strip = new THREE.MeshBasicMaterial({ color: '#86f4f6', toneMapped: false }), ledG = new THREE.BoxGeometry(1, 1, 1);
   const badgeM = new THREE.MeshBasicMaterial({ map: canvasTex(256, 256, (g) => { g.fillStyle = '#dfe6ec'; g.fillRect(0, 0, 256, 256); g.translate(128, 128); drawLogo(g, cfg.logo, 168, cfg.trim === '#eef1f4' ? '#14233b' : cfg.trim); }) });
+  // ---------- the picture of the cockpit ----------
+  // The metal around the window never moves, but it was most of the work in every picture. So it is painted once into a picture of its own.
+  // Only the screens and the little lamps are drawn live on top. It is painted again when the light inside changes.
+  let shot = null, metal = [], livePic = [], sig = null, shotAt = 0, seen = -1; const eye = new THREE.PerspectiveCamera(), M = 1.07, SZ = 1.11, now3 = [0, 0, 0, 0, 0, 0];
+  const quadG = new THREE.PlaneGeometry(1, 1), quadU = { m: { value: null }, g: { value: new THREE.Color(1, 1, 1) } }, quadV = 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+  const mask = new THREE.Mesh(quadG, new THREE.ShaderMaterial({ uniforms: quadU, vertexShader: quadV, fragmentShader: 'uniform sampler2D m;uniform vec3 g;varying vec2 u;void main(){vec4 c=texture2D(m,u);if(c.a<.99)discard;gl_FragColor=vec4(c.rgb*g,1.);}' }));
+  const rim = new THREE.Mesh(quadG, new THREE.ShaderMaterial({ uniforms: quadU, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexShader: quadV, fragmentShader: 'uniform sampler2D m;uniform vec3 g;varying vec2 u;void main(){vec4 c=texture2D(m,u);if(c.a>=.99||c.a<.01)discard;gl_FragColor=vec4(c.rgb*g,c.a);}' }));
+  mask.renderOrder = -100; rim.renderOrder = 4; for (const q of [mask, rim]) { q.frustumCulled = false; cab.add(q); }
+  /** Paints the cockpit. scene: the one it stands in, because its lights and reflections come from there. */
+  function shoot(scene) {
+    const r = renderer.getPixelRatio() * M, w = Math.round(size.w * r), h = Math.round(size.h * r); if (!shot) { shot = paper(w, h, lite ? 0 : 4); quadU.m.value = shot.texture; } else if (shot.width !== w || shot.height !== h) shot.setSize(w, h);
+    const hid = [], hide = (o) => { if (o.visible) { hid.push(o); o.visible = false; } }; for (const o of scene.children) if (!o.isLight && o !== camera) hide(o); for (const o of camera.children) if (o !== cab) hide(o); livePic.forEach(hide); hide(mask); hide(rim); for (const o of metal) o.visible = true;
+    const p = cab.position.clone(), q = cab.rotation.z; cab.position.set(0, 0, 0); cab.rotation.z = 0; eye.fov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * M) * 360 / Math.PI; eye.aspect = camera.aspect; eye.near = camera.near; eye.far = 20; eye.updateProjectionMatrix(); camera.updateMatrixWorld(); eye.position.setFromMatrixPosition(camera.matrixWorld); eye.quaternion.setFromRotationMatrix(camera.matrixWorld);
+    paint(shot, scene, eye); cab.position.copy(p); cab.rotation.z = q; for (const o of metal) o.visible = false; for (const o of hid) o.visible = true;
+    const H = 2 * SZ * Math.tan(eye.fov * Math.PI / 360); for (const s of [mask, rim]) { s.position.z = -SZ; s.scale.set(H * eye.aspect, H, 1); }
+  }
+  /** Call this before every picture. The light version paints only once and then changes the brightness of the picture. */
+  api.fresh = (scene) => {
+    const e = scene.environmentIntensity, n = now3; n[0] = e; n[1] = key.intensity * .5; n[2] = warm.intensity; n[3] = warm.color.g * warm.intensity; const t = performance.now(), r = renderer.getPixelRatio();
+    const far = !sig || seen !== lost.n || sig[4] !== size.w * r || sig[5] !== size.h * r, d = far ? 9 : Math.abs(n[0] - sig[0]) + Math.abs(n[1] - sig[1]) + Math.abs(n[2] - sig[2]) + Math.abs(n[3] - sig[3]);
+    if (far || (!lite && d > .05 && t - shotAt > 90)) { shoot(scene); sig = [n[0], n[1], n[2], n[3], size.w * r, size.h * r]; shotAt = t; seen = lost.n; }
+    const g = quadU.g.value; if (lite) { const k = Math.min(1.7, Math.max(.6, Math.pow((e + key.intensity * .35 + .1) / (sig[0] + sig[1] * .7 + .1), .5))), w = Math.max(0, n[2] - sig[2]); g.setRGB(k + w * .9, k + n[3] * .1, k); } else g.setRGB(1, 1, 1);
+  };
+  api.dispose = () => { if (shot) shot.dispose(); };
   function build() {
-    stick.place();
+    stick.place(); sig = null;
     if (built) { cab.remove(built); lamps.dispose(); built.traverse((o) => { o.geometry && o.geometry !== ledG && o.geometry.dispose(); }); } const G = built = new THREE.Group(); cab.add(G); leds = []; const q = rand(5);
     const hh = Math.tan(camera.fov * Math.PI / 360), hw = hh * camera.aspect, port = camera.aspect < 1, X = (u, z) => u * hw * Math.abs(z), Y = (v, z) => v * hh * Math.abs(z), V = (x, y, z) => new THREE.Vector3(x, y, z);
     const box = (w, h, d, m, x, y, z, par = G, r = .012) => { const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w * .3, h * .3, d * .3)), m); o.position.set(x, y, z); par.add(o); return o; };
@@ -57,6 +81,7 @@ export function makeCabin(camera, cfg, opt = {}) {
     const gs = new THREE.Shape(); for (let i = 0; i <= 30; i++) { const p = P(i / 30 * Math.PI); i ? gs.lineTo(p.x, p.y) : gs.moveTo(p.x, p.y); } const gl = new THREE.Mesh(new THREE.ShapeGeometry(gs), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, fragmentShader: `varying vec3 p;void main(){float a=smoothstep(.10,.0,abs(p.x*.8+p.y*.55-.18))*.035+smoothstep(.03,.0,abs(p.x*.8+p.y*.55-.02))*.03;gl_FragColor=vec4(vec3(.6,.8,1.)*a,1.);}` })); gl.position.z = Z - .1; G.add(gl);
     // all little lamps are one drawing, and so is everything made of the same material
     G.updateMatrixWorld(true); const inv = G.matrixWorld.clone().invert(); lamps = new THREE.InstancedMesh(ledG, ledM, leds.length); lamps.frustumCulled = false; leds.forEach((l, i) => { lamps.setMatrixAt(i, l.matrixWorld.premultiply(inv)); lamps.setColorAt(i, l.userData.c); l.parent.remove(l); }); leds = leds.map((l) => l.userData.c); bake(G); G.add(lamps);
+    metal = []; livePic = []; G.traverse((o) => { if (!o.isMesh) return; const m = o.material, moving = o === lamps || m.transparent || (m.map && (m.map === (LA && LA.texture) || Object.values(screens).some((s) => s.t === m.map))); if (lite && m.isMeshPhysicalMaterial) o.visible = false; else if (moving) livePic.push(o); else { metal.push(o); o.visible = false; } });
   }
   /** Little lamps blink, each at its own pace. A warning colour takes over all of them. */
   const blink = (t, warn) => { leds.forEach((c, i) => { if (warn) lc.set(warn); else lc.copy(c).multiplyScalar(Math.sin(t * (1 + i % 4) + i * 2.3) > -.2 ? 1 : .15); lamps.setColorAt(i, lc); }); lamps.instanceColor.needsUpdate = true; };

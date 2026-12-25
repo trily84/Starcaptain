@@ -11,4 +11,7 @@ Live at https://star-captain.netlify.app
 - `js/resume.js` loads the page again whenever a kid comes back to the game, so the newest save and version are always on screen. It then opens the same screen again.
 - `sw.js` keeps the game working without internet. `tools/files.mjs` writes its file list on every Netlify deploy, so nothing has to be updated by hand. Only changed files are downloaded again.
 - Saving battery: `js/core.js` draws 30 pictures a second at most, slows down when nobody touches the screen, joins parts that never move into one shape (`bake`), and gives memory back when a screen closes (`discard`).
+- Light version for old tablets (Kindle Fire and other small ones, or add `?lite` to the address): `lite` in `js/core.js`. A device that stays slow switches to it by itself next time.
+- The cockpit is painted once into a picture (`js/cabin.js`), and only its screens and lamps are drawn live.
+- Launch rules, rings and wind: `js/ascent.js`. Flight speed: `SPEED` in `js/cockpit.js`.
 - Voices are recorded ahead of time in `voice/`. Image and model credits are inside the game (info button).

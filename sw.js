@@ -249,7 +249,7 @@ const FILES = {
   '/voice/cancri.json': '493d7906be',
   '/voice/ceres.json': 'bdef438438',
   '/voice/comet.json': '1dc7ca8cfc',
-  '/voice/core.json': '75e112ba4d',
+  '/voice/core.json': 'e96d590071',
   '/voice/cotton.json': '8620ec2788',
   '/voice/darkest.json': 'c4f44a1097',
   '/voice/earth.json': 'aa7cfe77f9',

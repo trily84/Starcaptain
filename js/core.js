@@ -3,17 +3,20 @@ import * as THREE from '../lib/three.module.min.js';
 import { RoomEnvironment } from '../lib/RoomEnvironment.js';
 
 export const canvas = document.getElementById('gl');
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' });
+/** Old and small tablets (Kindle Fire and friends) get a lighter picture: fewer dots, half-size textures, simpler clouds. ?lite in the address turns it on for a test. */
+const memo = (v) => { try { if (v) localStorage.setItem('sc:lite', v); return localStorage.getItem('sc:lite'); } catch { return null; } };
+export const lite = /[?&]lite/.test(location.search) || /Silk|Kindle|; KF[A-Z]{2,6}\b/.test(navigator.userAgent) || (navigator.deviceMemory || 8) <= 3 || memo() === '1';
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'default' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 // Keep the phone cool: 30 pictures a second, 1.5 dots per point, and nothing drawn where a panel hides it.
 export const FPS = 30;
-export let maxRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+export let maxRatio = Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.5);
 renderer.setPixelRatio(maxRatio);
 const pm = new THREE.PMREMGenerator(renderer);
 export const envMap = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 
-renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = lite ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 export const SKY = `vec3 sky(vec3 d,vec3 s,float h){float y=max(d.y,0.);vec3 z=mix(vec3(.10,.27,.62),vec3(.004,.010,.035),h),m=mix(vec3(.34,.56,.88),vec3(.02,.06,.18),h),o=mix(vec3(.92,.90,.86),vec3(.36,.58,.86),h);vec3 c=mix(o,m,smoothstep(0.,mix(.16,.10,h),y));c=mix(c,z,smoothstep(.08,mix(.75,.35,h),y));float g=max(0.,dot(d,s));c+=vec3(1.,.72,.42)*(pow(g,6.)*.22+pow(g,40.)*.45)*(1.-.7*h);return c;}`;
 export const SUN = new THREE.Vector3(-.62, .5, .62).normalize();
 /** Morning sky with a real sun, used both as the backdrop and as what shiny metal reflects. */
@@ -58,6 +61,11 @@ function prepare(s) {
     if (root === scene) jobs.push(() => aim(() => prime(scene, cam)));
   }
 }
+// If the phone throws the graphics memory away, pictures we painted ourselves have to be painted again.
+export const lost = { n: 0 }; canvas.addEventListener('webglcontextrestored', () => { lost.n++; });
+/** A picture we paint ourselves, once, with the same colours as on the screen. Showing it again costs almost nothing. */
+export function paper(w, h, samples = 0) { const t = new THREE.WebGLRenderTarget(w, h, { samples, generateMipmaps: false }); t.isXRRenderTarget = true; /* three.js then writes finished screen colours into it */ t.texture.colorSpace = THREE.SRGBColorSpace; t.texture.internalFormat = 'RGBA8'; return t; }
+export function paint(target, scene, cam) { const s = renderer.getScissorTest(), c = renderer.getClearAlpha(), sh = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false; renderer.setScissorTest(false); renderer.setClearAlpha(0); renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, cam); renderer.setRenderTarget(null); renderer.setClearAlpha(c); renderer.setScissorTest(s); renderer.shadowMap.needsUpdate = sh; }
 /** Draws everything once, also what is hidden, into a single dot. After that nothing is new to the graphics chip. */
 function prime(scene, cam) {
   const list = []; scene.traverse((o) => { if (!o.isLight) { list.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
@@ -92,14 +100,14 @@ export function frame(ms) {
   if (jobs.length && !wait) { const t0 = performance.now(); do jobs.shift()(); while (jobs.length && !wait && performance.now() - t0 < 5); }
   // Older tablets: lower the resolution a little if frames are slow.
   if (gap < 40 && raw > 0.045 && raw < 0.5) slow++; else slow = Math.max(0, slow - 1);
-  if (slow > 30 && maxRatio > 0.8) { maxRatio = Math.max(0.75, maxRatio * 0.8); renderer.setPixelRatio(maxRatio); slow = 0; }
+  if (slow > 30 && maxRatio > (lite ? .62 : .8)) { maxRatio = Math.max(lite ? .6 : .75, maxRatio * .8); renderer.setPixelRatio(maxRatio); slow = 0; if (maxRatio <= .75 && !lite) memo('1'); /* still slow: start in the light version next time */ }
   // A still background behind a menu needs only one picture (repeated now and then in case the phone dropped it).
   if (stage.still && drawn && t - drawn < 2) return gap; drawn = t;
   stage.update(dt, t);
   const p = document.querySelector('#ui .panel'), b = p && p.getBoundingClientRect(); clip.on = !!(b && b.height);
   if (clip.on) { const side = b.width < size.w * .8; clip.x = 0; clip.w = side ? Math.min(size.w, Math.ceil(b.left) + 28) : size.w; clip.h = side ? size.h : Math.min(size.h, Math.ceil(b.top) + 28); clip.y = size.h - clip.h; renderer.setScissor(clip.x, clip.y, clip.w, clip.h); }
   renderer.setScissorTest(clip.on);
-  if (count++ % 2 === 0) renderer.shadowMap.needsUpdate = true; // shadows move slowly, every other picture is enough
+  if (count++ % (lite ? 4 : 2) === 0) renderer.shadowMap.needsUpdate = true; // shadows move slowly, every other picture is enough
   if (stage.render) stage.render(); else renderer.render(stage.scene, stage.camera);
   return gap;
 }
@@ -130,9 +138,16 @@ export function fitDist(cam, f, hh, hw = hh) {
 const loader = new THREE.TextureLoader(), cache = new Map();
 export function tex(name, srgb = true) {
   const key = name + srgb; if (cache.has(key)) return cache.get(key);
-  const t = loader.load(name.includes('.') ? name : `img/${name}.jpg`, () => { (t.userData.twins || []).forEach((c) => { c.needsUpdate = true; }); });
+  const url = name.includes('.') ? name : `img/${name}.jpg`, twins = () => { (t.userData.twins || []).forEach((c) => { c.needsUpdate = true; }); }, t = small ? half(url, twins) : loader.load(url, twins);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
   cache.set(key, t); return t;
+}
+/** Light version: big pictures are made half as wide before they go to the graphics chip. That is a quarter of the memory, and it happens in the background. */
+const small = lite && typeof createImageBitmap === 'function' && !/Firefox|Version\/1[0-6]\b.*Safari/.test(navigator.userAgent);
+function half(url, then) {
+  const t = new THREE.Texture(), im = new Image(); t.flipY = false;
+  im.onload = () => { const k = im.width >= 2048 ? .5 : 1; createImageBitmap(im, { imageOrientation: 'flipY', premultiplyAlpha: 'none', resizeWidth: im.width * k, resizeHeight: im.height * k, resizeQuality: 'medium' }).then((b) => { t.image = b; }, () => { t.flipY = true; t.image = im; }).then(() => { t.needsUpdate = true; then(); }); };
+  im.src = url; return t;
 }
 /** A second copy of a picture with its own tiling. It waits for the picture if that is still loading. */
 export function twin(t, x, y = x) { const c = t.clone(); c.userData = { own: 1 }; c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(x, y); if (t.image) c.needsUpdate = true; else { c.version = 0; (t.userData.twins ||= []).push(c); } return c; }
@@ -217,5 +232,5 @@ export function atmosphere(r, color, k = 1.045, power = 3.2) {
 export const NOISE = `
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}`;
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<${lite ? 3 : 5};i++){s+=a*noise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}`;
 export { THREE };
