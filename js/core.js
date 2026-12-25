@@ -22,7 +22,7 @@ export const SUN = new THREE.Vector3(-.62, .5, .62).normalize();
 /** Morning sky with a real sun, used both as the backdrop and as what shiny metal reflects. */
 export function skyDome(sunDisc = 0) {
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { h: { value: 0 }, s: { value: SUN }, k: { value: sunDisc } }, vertexShader: `varying vec3 p;void main(){p=position;vec4 q=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=q.xyww;}`,
-    fragmentShader: SKY + `uniform float h,k;uniform vec3 s;varying vec3 p;float hs(vec2 a){return fract(sin(dot(a,vec2(127.1,311.7)))*43758.5);}float ns(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}float fb(vec2 a){float v=0.,w=.5;for(int i=0;i<5;i++){v+=w*ns(a);a=mat2(1.6,1.2,-1.2,1.6)*a;w*=.5;}return v;}
+    fragmentShader: SKY + `uniform float h,k;uniform vec3 s;varying vec3 p;float hs(vec2 a){return fract(sin(dot(a,vec2(127.1,311.7)))*43758.5);}float ns(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}float fb(vec2 a){float v=0.,w=.5;for(int i=0;i<${lite ? 3 : 5};i++){v+=w*ns(a);a=mat2(1.6,1.2,-1.2,1.6)*a;w*=.5;}return v;}
 void main(){vec3 d=normalize(p);vec3 c=sky(d,s,h);if(d.y>.01){vec2 q=d.xz/(d.y+.12);float w=fb(q*vec2(1.1,2.6)+fb(q*1.3)*1.4);float ci=smoothstep(.48,.86,w)*smoothstep(.02,.22,d.y)*(1.-h);c=mix(c,vec3(1.02,.99,.96),ci*.62);}float g=dot(d,s);c+=vec3(1.,.93,.8)*smoothstep(.9994,.9998,g)*14.;c+=vec3(1.,.95,.85)*k*smoothstep(.985,.995,g);if(k>0.&&d.y<0.)c=mix(vec3(.62,.63,.60),vec3(.20,.21,.18),smoothstep(0.,-.35,d.y));gl_FragColor=vec4(c,1.);#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`.replace(';#include', ';\n#include') });
   const o = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m); o.frustumCulled = false; return o;
 }
@@ -91,7 +91,7 @@ export function resize() {
 }
 addEventListener('resize', resize);
 // Nobody touches a calm screen? Draw fewer pictures, then almost none, until the next touch. Launch and flight (stage.busy) always run at full speed.
-const pace = () => { const q = performance.now() - touched; return !stage || stage.still ? 500 : stage.busy || q < 60000 ? 1000 / FPS : q < 240000 ? 1000 / 15 : 1000; };
+const pace = () => { const q = performance.now() - touched; return !stage || stage.still ? 500 : lite && stage.calm ? 1000 / 15 : stage.busy || q < 60000 ? 1000 / FPS : q < 240000 ? 1000 / 15 : 1000; };
 /** Draws one picture if it is time. Returns how long the phone may rest before the next one. */
 export function frame(ms) {
   const gap = pace(); if (drawn && ms - last * 1000 < gap - 5) return 0;
@@ -99,7 +99,7 @@ export function frame(ms) {
   if (!stage || (hold && performance.now() - hold < 4000)) return 0;
   if (jobs.length && !wait) { const t0 = performance.now(); do jobs.shift()(); while (jobs.length && !wait && performance.now() - t0 < 5); }
   // Older tablets: lower the resolution a little if frames are slow.
-  if (gap < 40 && raw > 0.045 && raw < 0.5) slow++; else slow = Math.max(0, slow - 1);
+  if (gap < 40 && raw > 0.045 && raw < 0.5) slow++; else if (gap < 40) slow = Math.max(0, slow - 1);
   if (slow > 30 && maxRatio > (lite ? .62 : .8)) { maxRatio = Math.max(lite ? .6 : .75, maxRatio * .8); renderer.setPixelRatio(maxRatio); slow = 0; if (maxRatio <= .75 && !lite) memo('1'); /* still slow: start in the light version next time */ }
   // A still background behind a menu needs only one picture (repeated now and then in case the phone dropped it).
   if (stage.still && drawn && t - drawn < 2) return gap; drawn = t;
@@ -139,7 +139,7 @@ const loader = new THREE.TextureLoader(), cache = new Map();
 export function tex(name, srgb = true) {
   const key = name + srgb; if (cache.has(key)) return cache.get(key);
   const url = name.includes('.') ? name : `img/${name}.jpg`, twins = () => { (t.userData.twins || []).forEach((c) => { c.needsUpdate = true; }); }, t = small ? half(url, twins) : loader.load(url, twins);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = lite ? 1 : 4;
   cache.set(key, t); return t;
 }
 /** Light version: big pictures are made half as wide before they go to the graphics chip. That is a quarter of the memory, and it happens in the background. */

@@ -1,7 +1,7 @@
 // The launch site, laid out like Kennedy Space Center's Launch Complex 39.
 // Tower, assembly building, old shuttle pad and crawler are NASA's own 3D models. The rest is built here from NASA's published sizes.
 // 1 unit is about 8.5 meters. The camera looks inland from the beach side: -z is west, +x is north.
-import { THREE, tex, skyDome, dayEnv, SUN, canvasTex, rand, twin, bake, Boards, lite } from './core.js';
+import { THREE, tex, skyDome, dayEnv, SUN, canvasTex, rand, twin, bake, Boards, lite, size, lost, paper, paint as paintOn, discard } from './core.js';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -12,16 +12,19 @@ export const TOP = -1.98, GROUND = -3.7; // hardstand top and marsh level; the s
 
 export function buildPad(scene) {
   scene.environment = dayEnv(); scene.environmentIntensity = .72; const haze = new THREE.Color(.80, .84, .86); scene.fog = new THREE.FogExp2(haze, .00105);
-  const sky = skyDome(0); sky.scale.setScalar(9000); sky.renderOrder = -5; scene.add(sky);
+  const sky = skyDome(0); sky.scale.setScalar(9000); sky.renderOrder = -5;
+  // Light version: sky and clouds are soft, so they are painted at half size, and only when the camera has moved. While the rocket waits they cost nothing.
+  const heaven = lite ? new THREE.Scene() : scene, sheet = lite ? paper(2, 2) : null, seenAt = [], back = lite && new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthWrite: false, uniforms: { m: { value: sheet.texture } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,1.,1.);}', fragmentShader: 'uniform sampler2D m;varying vec2 u;void main(){gl_FragColor=vec4(texture2D(m,u).rgb,1.);}' })); heaven.add(sky); if (back) { back.frustumCulled = false; back.renderOrder = 1; scene.add(back); }
+  const paintSky = (cam) => { if (!lite) return; const w = size.w >> 1, h = size.h >> 1, now = [w, h, lost.n, tex('img/cloud.png').version, sky.material.uniforms.h.value, ...cam.position.toArray(), ...cam.quaternion.toArray()]; if (now.every((v, i) => Math.abs(v - seenAt[i]) < 1e-5)) return; now.forEach((v, i) => { seenAt[i] = v; }); sheet.setSize(w, h); paintOn(sheet, heaven, cam); };
   const sun = new THREE.DirectionalLight('#ffedd0', 4.6); sun.position.copy(SUN).multiplyScalar(60); sun.castShadow = true; sun.shadow.mapSize.setScalar(lite ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 19, bottom: -15, near: 5, far: 130 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .03; scene.add(sun, sun.target);
   const S = (o, c = true, r = true) => { o.castShadow = c; o.receiveShadow = r; return o; };
   const add = (g, m, x = 0, y = 0, z = 0, par = scene) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); par.add(o); return S(o); };
   // ---------- ground and water ----------
   const cape = tex('cape'); cape.anisotropy = 16; const grit = tex('concrete', false); grit.wrapS = grit.wrapT = THREE.RepeatWrapping;
-  const gm = new THREE.MeshStandardMaterial({ map: cape, roughness: 1, envMapIntensity: .35 }); gm.onBeforeCompile = (s) => { s.uniforms.gr = { value: grit }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D gr;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat dd=texture2D(gr,vMapUv*420.).g*.6+texture2D(gr,vMapUv*97.).g*.6;diffuseColor.rgb*=.42+dd;'); };
+  const gm = new THREE.MeshStandardMaterial({ map: cape, roughness: 1, envMapIntensity: .35 }); gm.onBeforeCompile = (s) => { s.uniforms.gr = { value: grit }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D gr;').replace('#include <map_fragment>', '#include <map_fragment>\nfloat dd=texture2D(gr,vMapUv*420.).g*.6+texture2D(gr,vMapUv*97.).g*.6;diffuseColor.rgb*=.42+dd;' + (lite ? 'float wa=texture2D(wt,vMapUv).g;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.24,.33)*(.75+dd*.45),wa*.85);' : '')); if (lite) { s.uniforms.wt = { value: tex('capewater', false) }; s.fragmentShader = s.fragmentShader.replace('uniform sampler2D gr;', 'uniform sampler2D gr,wt;'); } }; // light version: the water is part of the ground instead of a second layer over it
   const land = S(new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600), gm), false); land.rotation.x = -Math.PI / 2; land.position.y = GROUND; scene.add(land);
   const wn = tex('waternormals', false); wn.wrapS = wn.wrapT = THREE.RepeatWrapping; const wn1 = twin(wn, 170);
-  const wm = new THREE.MeshPhysicalMaterial({ color: '#0f4a66', roughness: .12, metalness: 0, normalMap: wn1, normalScale: new THREE.Vector2(.55, .55), alphaMap: tex('capewater', false), transparent: true, opacity: .72, depthWrite: false, envMapIntensity: 1.2 }), water = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600), wm); water.rotation.x = -Math.PI / 2; water.position.y = GROUND + .06; scene.add(water);
+  const wm = new THREE.MeshPhysicalMaterial({ color: '#0f4a66', roughness: .12, metalness: 0, normalMap: wn1, normalScale: new THREE.Vector2(.55, .55), alphaMap: tex('capewater', false), transparent: true, opacity: .72, depthWrite: false, envMapIntensity: 1.2 }), water = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600), wm); water.rotation.x = -Math.PI / 2; water.position.y = GROUND + .06; if (!lite) scene.add(water);
   const far = new THREE.Mesh(new THREE.RingGeometry(1700, 9000, 64), new THREE.MeshStandardMaterial({ color: '#4c6b6a', roughness: 1 })); far.rotation.x = -Math.PI / 2; far.position.y = GROUND - 1.5; scene.add(far);
   // ---------- the pad mound: concrete hardstand on a sloped hill, cut by the flame trench ----------
   const ct = (sx, sy) => twin(tex('concrete'), sx, sy), conc = new THREE.MeshStandardMaterial({ map: ct(.12, .12), roughness: .95, envMapIntensity: .5 }), burnt = new THREE.MeshStandardMaterial({ map: ct(2, .5), color: '#8a7c6c', roughness: 1, side: THREE.DoubleSide }), grass = new THREE.MeshStandardMaterial({ color: '#8d9a5c', map: ct(1, 1), roughness: 1, envMapIntensity: .3 });
@@ -76,14 +79,19 @@ export function buildPad(scene) {
 
   // ---------- clouds, steam and smoke ----------
   const cr = rand(8), all = []; water.renderOrder = -2;
-  const cloud = (x, y, z, s) => { for (let i = 0; i < 18; i++) { const a = cr() * 6.28, d = Math.sqrt(cr()), up2 = cr(), turn = cr() * 6.28, w = .9 + .2 * up2; all.push([x + Math.cos(a) * d * s * 1.1, y + up2 * s * .42 * (1 - d * .7), z + Math.sin(a) * d * s * .4, s * (.5 + cr() * .55) * (1.15 - .4 * d), w * 1.04, w * 1.03, w * 1.04, .9, turn]); } };
+  const cloud = (x, y, z, s) => { for (let i = 0; i < (lite ? 9 : 18); i++) { const a = cr() * 6.28, d = Math.sqrt(cr()), up2 = cr(), turn = cr() * 6.28, w = .9 + .2 * up2; all.push([x + Math.cos(a) * d * s * 1.1, y + up2 * s * .42 * (1 - d * .7), z + Math.sin(a) * d * s * .4, s * (.5 + cr() * .55) * (1.15 - .4 * d), w * 1.04, w * 1.03, w * 1.04, .9, turn]); } };
   for (let i = 0; i < 13; i++) cloud((cr() - .5) * 2200, 190 + cr() * 170, -900 - cr() * 900, 130 + cr() * 150); for (let i = 0; i < 20; i++) cloud((cr() < .5 ? -1 : 1) * (60 + cr() * 420), 330 + cr() * 1300, -330 + cr() * 330, 70 + cr() * 110);
-  { const c = new Boards(all.length, tex('img/cloud.png')); all.sort((p, q) => p[2] - q[2]).forEach((p, i) => c.put(i, ...p)); c.show(all.length); c.renderOrder = -1; scene.add(c); } // far ones first
+  { const c = new Boards(all.length, tex('img/cloud.png')); all.sort((p, q) => p[2] - q[2]).forEach((p, i) => c.put(i, ...p)); c.show(all.length); c.renderOrder = -1; heaven.add(c); } // far ones first
   const N = 260, sp = Array.from({ length: N }, () => ({ l: 9, k: 1, a: Math.random() * 6.28 })), smoke = new Boards(N, tex('img/puff.png')); smoke.renderOrder = 2; smoke.show(0); scene.add(smoke); let si = 0;
   const lamp = new THREE.PointLight('#ff9a3c', 0, 60, 1.4), lamp2 = new THREE.PointLight('#ffb060', 0, 40, 1.4); lamp2.position.set(0, TOP - .6, 0); scene.add(lamp, lamp2);
-  bake(scene, { keep: (o) => o === sky || arms.includes(o), region: (p) => (Math.hypot(p.x, p.z) < 24 ? 'near' : 'far') }); arms.forEach((a) => bake(a));
+  // Light version: everything dull (ground, concrete, buildings, bushes) gets a simple surface. It does not look up reflections; the light of the sky is added as a colour.
+  if (lite) { const made = new Map(), dull = (m) => { if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.metalness > .3 || m.roughness < .6) return m; if (made.has(m)) return made.get(m);
+    const q = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, side: m.side, flatShading: m.flatShading, vertexColors: m.vertexColors, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity }), was = m === gm ? gm.onBeforeCompile : null, k = m === gm ? '.55' : '1.';
+    q.onBeforeCompile = (s) => { if (was) was(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>\nirradiance+=mix(vec3(.55,.52,.45),vec3(1.25,1.55,2.),dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz)*.5+.5)*${k};`); }; q.customProgramCacheKey = () => 'dull' + k + !!was; made.set(m, q); return q; };
+    scene.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(dull) : dull(o.material); }); }
+  bake(scene, { keep: (o) => o === sky || o === back || arms.includes(o), region: (p) => (Math.hypot(p.x, p.z) < 24 ? 'near' : 'far') }); arms.forEach((a) => bake(a));
   return {
-    sky, lamp, dispose() { gone = true; },
+    sky, lamp, paintSky, dispose() { gone = true; if (lite) { discard(heaven); sheet.dispose(); } },
     emit(n, kind, x, y, z) { if (kind !== 'vent') n *= 2; /* 30 pictures a second */ for (let i = 0; i < n; i++) { const q = sp[si = (si + 1) % N], a = Math.random() * 6.28; q.l = 0;
       if (kind === 'trench') { const s = Math.random() < .5 ? -1 : 1; Object.assign(q, { x: s * (3 + Math.random() * 5), y: GROUND + .7, z: (Math.random() - .5) * 1.6, vx: s * (15 + Math.random() * 13), vy: 1.6 + Math.random() * 3.4, vz: (Math.random() - .5) * 6, s: 2.2 + Math.random() * 2, k: 4.6, g: 1 }); }
       else if (kind === 'deck') Object.assign(q, { x: Math.cos(a) * 1.3, y: -.6, z: Math.sin(a) * 1.1, vx: Math.cos(a) * (4 + Math.random() * 6), vy: 1 + Math.random() * 1.8, vz: Math.sin(a) * (4 + Math.random() * 5), s: 1.1 + Math.random() * 1.2, k: 2.6, g: .8 });

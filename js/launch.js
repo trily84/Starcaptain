@@ -70,7 +70,7 @@ col=mix(col,vec3(1.,.45,.15),hot*.35*smoothstep(.2,1.,fbm(d*5.+vec3(0.,h*3.,0.))
     if (n === 'win') { phase = 'win'; winT = 0; } if (n === 'fell') { phase = 'splash'; flash = 1; splash = makeSplashdown(cfg, camera, (n) => { if (n === 'landed') api.done = true; cb.event(n); }); setup = true; const q = splash, go = () => { if (q === splash) setup = false; }; ready(q.s, camera, q.s).then(go, go); }
     cb.event(n);
   };
-  const api = { get busy() { return phase !== 'pad' || count > 0; }, camera, rocket, F, get scene() { return phase === 'splash' ? splash.s : view === 'in' ? win : F.t > 0 && (F.info.alt > 13 || !site) ? sc : pad; }, get phase() { return phase; }, get inside() { return view === 'in'; }, get help() { return F.help; }, set help(v) { F.help = v; },
+  const api = { get busy() { return phase !== 'pad' || count > 0; }, get calm() { return phase === 'pad' && count < 0; }, camera, rocket, F, get scene() { return phase === 'splash' ? splash.s : view === 'in' ? win : F.t > 0 && (F.info.alt > 13 || !site) ? sc : pad; }, get phase() { return phase; }, get inside() { return view === 'in'; }, get help() { return F.help; }, set help(v) { F.help = v; },
     /** The finger pulls the view: the ring moves with it. */
     stick: CB.stick, steer: F.steer, throttle: F.throttle, outside(v) { wantOut = v; },
     charge: 0, holding: false, /** Hold the big button during the countdown: the engines get stronger and stronger. */
@@ -88,7 +88,7 @@ col=mix(col,vec3(1.,.45,.15),hot*.35*smoothstep(.2,1.,fbm(d*5.+vec3(0.,h*3.,0.))
       if (phase === 'splash') { if (!setup) splash.update(dt, t); } else if (view === 'in') upIn(dt, t, f, pw); else if (f.alt > 13 || !site) upOut(dt, t, f, pw); else upPad(dt, t, f, pw);
       cb.hud({ f, F, on, phase, inside: view === 'in', power: pw, flash, pred, count, dt, dropping: dropT >= 0 && dropT < 2.4 });
     },
-    render() { if (setup) return; if (view === 'in' && phase !== 'splash') { if (mapT++ % (lite ? 6 : 4) === 0) { const c = renderer.getScissorTest(); renderer.setScissorTest(false); renderer.setRenderTarget(rt); renderer.render(sc, mapCam); renderer.setRenderTarget(null); renderer.setScissorTest(c); } CB.fresh(win); renderer.render(win, inCam); CB.stick.draw(renderer); } else renderer.render(api.scene, camera); } };
+    render() { if (setup) return; if (view === 'in' && phase !== 'splash') { if (mapT++ % (lite ? 6 : 4) === 0) { const c = renderer.getScissorTest(); renderer.setScissorTest(false); renderer.setRenderTarget(rt); renderer.render(sc, mapCam); renderer.setRenderTarget(null); renderer.setScissorTest(c); } CB.fresh(win); renderer.render(win, inCam); CB.stick.draw(renderer); } else { if (site && api.scene === pad) site.paintSky(camera); renderer.render(api.scene, camera); } } };
 
   /** Places the dots of the path. v = half the height of the picture, in scene units. */
   function drawPath(v) {
@@ -146,7 +146,7 @@ const k = F.tank, bw = w * .30, bx = w / 2 - bw / 2 + 12; g.textAlign = 'center'
     blip.position.set(px, py, s * 1.5); blip.scale.setScalar(s * 16); blip.material.opacity = zoomOut * .35; drawPath(vOut);
   }
   // while the kid checks the rocket, everything that comes later is made ready: the cockpit, the map, and the view from space
-  api.warm = [[pad, camera], [win, inCam], () => CB.fresh(win), CB.stick.view, [sc, mapCam, sc, rt], [sc, camera], [ship, camera, sc]];
+  api.warm = [[pad, camera], () => site && site.paintSky(camera), [win, inCam], () => CB.fresh(win), CB.stick.view, [sc, mapCam, sc, rt], [sc, camera], [ship, camera, sc]];
   api.dispose = () => { dead = true; if (splash) splash.dispose(); if (site) site.dispose(); rt.dispose(); CB.dispose(); for (const q of [win, sc]) discard(q); if (site) discard(pad); CB.stick.dispose(); };
   return api;
 }
