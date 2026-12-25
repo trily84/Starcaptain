@@ -135,7 +135,7 @@ function makeSpray(foam) {
 export function makeSplashdown(cfg, camera, event) {
   const s = new THREE.Scene(); s.environment = dayEnv(); s.environmentIntensity = .62; const sky = skyDome(1); sky.scale.setScalar(2600); s.add(sky); const sun = new THREE.DirectionalLight('#fff0d8', 3.0); sun.position.copy(SUN).multiplyScalar(50); s.add(sun, new THREE.HemisphereLight('#cfe4ff', '#12475c', .9));
   const foam = foamTex(), u = { T: { value: 0 }, hit: { value: -1 }, calm: { value: 0 } }, sea = makeOcean(foam, u), cap = makeCapsule(cfg), ch = makeChutes(), spray = makeSpray(foam); s.add(sea, cap.G, spray.g); const rig = new THREE.Group(); s.add(rig); for (const c of ch.list) { rig.add(c.lines); s.add(c.mesh); }
-  const V0 = 8.2, Y0 = 47; let y = Y0, vy = -V0, hit = -1, tx = .05, tz = -.04, wx = 0, wz = 0, done = false, wave = 4, dist = 0, slack = 0, cx = 0, look = 0; const up = new THREE.Vector3(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), fixed = Y0;
+  const V0 = 8.2, Y0 = 47; let y = Y0, vy = -V0, hit = -1, tx = .05, tz = -.04, wx = 0, wz = 0, done = false, wave = 4, dist = 0, slack = 0, look = 0; const Y = new THREE.Vector3(0, 1, 0);
   const api = { s, get hit() { return hit; }, landed: false,
     update(dt, t) {
       dt = Math.min(dt, .05); u.T.value = t; const [h, gx, gz] = seaAt(0, 0, t); if (hit >= 0) hit += dt;

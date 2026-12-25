@@ -1,6 +1,6 @@
 // The spaceship hangar: a huge, dark, misty deck with light pouring through the ceiling, wet metal floor and tiny crew.
-import { THREE, renderer, freeRect, centerIn, fitDist, canvasTex, glow, softTex, rand, points, NOISE } from './core.js';
-import { buildShip, buildEngine } from './ships.js';
+import { THREE, renderer, ready, freeRect, centerIn, fitDist, canvasTex, glow, softTex, rand, points, NOISE, bake, discard } from './core.js';
+import { buildShip, buildEngine, texJobs } from './ships.js';
 import { Reflector } from '../lib/Reflector.js';
 
 const V = (...a) => new THREE.Vector3(...a);
@@ -73,12 +73,17 @@ float fo=1.-exp(-fd*fd*dist*dist);col=mix(col,fc,fo);gl_FragColor=vec4(col,1.);
   const stand = new THREE.Group(); stand.position.y = .57; scene.add(stand);
   // the ship stands on a launch mount, high enough to see its engines
   const RISE = 1.45, mount = new THREE.Group(); stand.add(mount); const pulse = glow('#bfe6ff', 6, 0); stand.add(pulse);
-  let ship, part = null, partT = 0, partTo = V(), spin = .3, drag = 0, mode = 'ship', cur = { d: 30, y: 6.4 }, fireT = 0, pop = 0;
-  const wipe = (o) => o && (o.parent && o.parent.remove(o), o.traverse((c) => { c.geometry && c.geometry.dispose(); }));
-  const api = { scene, camera, dispose() { floor.dispose(); },
-    rebuild() { if (ship && ship.userData.gone) ship.userData.gone(); wipe(ship); ship = buildShip(getCfg()); ship.position.y = RISE; stand.add(ship); const { R, base, stand: sd, side } = ship.userData; mount.clear(); if (sd) for (const s of [-1, 1]) for (const z of [-1, 1]) { const r = side ? side.r * 1.42 : .43, h = RISE + (side ? side.y + .25 : base + .3), zz = (side ? side.z : 0) + z * (r + .06), p = add(box, beam, s * sd, h / 2, zz, mount); p.scale.set(.14, h, .14); const c = add(box, black, s * sd, h, zz - z * .05, mount); c.scale.set(.24, .16, .24); } else for (const q of [1.05, -1.05, 2.1, -2.1]) { const h = RISE + base + .3, p = add(box, beam, Math.sin(q) * (R + .09), h / 2, Math.cos(q) * (R + .09), mount); p.scale.set(.14, h, .14); p.rotation.y = q; const c = add(box, black, Math.sin(q) * (R + .02), h, Math.cos(q) * (R + .02), mount); c.scale.set(.24, .16, .26); c.rotation.y = q; } },
+  const mirror = floor.getRenderTarget(); let ship, order = 0, partN = 0, over = false, part = null, partT = 0, partTo = V(), spin = .3, drag = 0, mode = 'ship', cur = { d: 30, y: 6.4 }, fireT = 0, pop = 0;
+  // everything that stands still becomes a few big shapes; the floor mirror draws it all a second time
+  for (const a of arms) { bake(a.a3); bake(a.a2, { keep: (o) => o === a.a3 }); bake(a.a1, { keep: (o) => o === a.a2 }); } crew.forEach((c) => bake(c)); bake(scene, { keep: (o) => o === stand || o === top || crew.includes(o) || arms.some((a) => a.b === o) });
+  // the old ship goes a moment after the new one is on screen, so parts they share are not made twice
+  const wipe = (o) => { if (!o) return; if (o.parent) o.parent.remove(o); setTimeout(() => discard(o), 300); };
+  const api = { scene, camera, warm: texJobs(), mirror, dispose() { over = true; },
+    /** The new ship is made ready in the background; the old one stays until then. */
+    rebuild() { const n = buildShip(getCfg()), my = ++order; if (!ship) return api.place(n); const go = () => { if (my === order && !over) api.place(n); else { if (n.userData.gone) n.userData.gone(); discard(n); } }; ready(n, camera, scene, mirror).then(go, go); },
+    place(n) { if (ship && ship.userData.gone) ship.userData.gone(); wipe(ship); ship = n; ship.position.y = RISE; stand.add(ship); const { R, base, stand: sd, side } = ship.userData; mount.clear(); if (sd) for (const s of [-1, 1]) for (const z of [-1, 1]) { const r = side ? side.r * 1.42 : .43, h = RISE + (side ? side.y + .25 : base + .3), zz = (side ? side.z : 0) + z * (r + .06), p = add(box, beam, s * sd, h / 2, zz, mount); p.scale.set(.14, h, .14); const c = add(box, black, s * sd, h, zz - z * .05, mount); c.scale.set(.24, .16, .24); } else for (const q of [1.05, -1.05, 2.1, -2.1]) { const h = RISE + base + .3, p = add(box, beam, Math.sin(q) * (R + .09), h / 2, Math.cos(q) * (R + .09), mount); p.scale.set(.14, h, .14); p.rotation.y = q; const c = add(box, black, Math.sin(q) * (R + .02), h, Math.cos(q) * (R + .02), mount); c.scale.set(.24, .16, .26); c.rotation.y = q; } },
     /** Show one tab. When an engine was just picked, a big copy floats in and then snaps onto the ship. */
-    show(m, eng, picked) { mode = m; if (m !== 'engine' && m !== 'drive') { wipe(part); part = null; } if (eng && picked) { wipe(part); part = buildEngine(eng, getCfg()); part.scale.setScalar(.01); scene.add(part); partT = 0; } },
+    show(m, eng, picked) { mode = m; if (m !== 'engine' && m !== 'drive') { wipe(part); part = null; partN++; } if (eng && picked) { wipe(part); part = null; const n = buildEngine(eng, getCfg()), my = ++partN, go = () => { if (my !== partN || over) return discard(n); part = n; part.scale.setScalar(.01); scene.add(part); partT = 0; }; ready(n, camera, scene, mirror).then(go, go); } },
     fire() { fireT = 2.4; }, get firing() { return fireT > 0; },
     dragBy(dx) { spin += dx * .012; drag = 1.4; },
     update(dt, t) {

@@ -1,6 +1,6 @@
 // Launch: outside on the pad for the countdown, then inside the cockpit with a window and a live map of the Earth.
 // The rules (fuel, wind, boosters, orbit) are in ascent.js. This file only draws.
-import { THREE, renderer, dayEnv, spaceEnv, tex, starfield, atmosphere, glow, canvasTex, size, rand, NOISE } from './core.js';
+import { THREE, renderer, ready, spaceEnv, tex, starfield, atmosphere, glow, size, NOISE, discard } from './core.js';
 import { buildShip, flame, flameCols } from './ships.js';
 import { buildPad } from './pad.js';
 import { makeCabin } from './cabin.js';
@@ -18,10 +18,9 @@ export function launchStage(cfg, engine, cb, opt = {}) {
   const ship = buildShip(cfg), F = newFlight(engine, opt), rocket = F.r, camera = new THREE.PerspectiveCamera(46, 1, .1, 30000); let fov = 46;
   const setFov = (v) => { if (fov !== v) { fov = v; camera.fov = v; camera.updateProjectionMatrix(); } };
   // ---------- pad ----------
-  const pad = new THREE.Scene(), site = buildPad(pad); pad.add(ship); ship.position.y = .5;
+  const pad = new THREE.Scene(), ground = buildPad(pad); let site = ground; pad.add(ship); ship.position.y = .5;
   const plume = flame(flameCols(cfg, engine), cfg.ship === 'steel' ? .95 : .72, 15, .55); plume.position.set(0, .35, ship.userData.mainZ); ship.add(plume); const tw = ship.userData.twins; if (tw) for (const s of [-1, 1]) { const b = flame(tw.solid && !engine.solid ? ['#ffffff', '#ffd24a', '#ff8a1e'] : flameCols(cfg, engine), tw.solid ? .46 : .6, 13, .55); b.position.set(s * tw.x, tw.solid ? tw.y + .1 : .4, tw.z); ship.add(b); (plume.twins ||= []).push(b); }
   const burn = (p, t, k) => { ship.userData.fire(p, t); for (const f of [plume, ...(plume.twins || [])]) f.userData.set(p * k, t); };
-  const cm = new THREE.SpriteMaterial({ map: tex('img/puff.png'), transparent: true, depthWrite: false });
   // ---------- space: used for the map screen and for the view from outside ----------
   const sc = new THREE.Scene(); sc.environment = spaceEnv(); sc.environmentIntensity = 1; const band = starfield(4000, 2200); sc.add(band); const K = 1 / 100, ER = P.R * K;
   const sl = new THREE.DirectionalLight('#fff', 3.2); sl.position.set(50, 60, 90); sc.add(sl, new THREE.AmbientLight('#7f97c0', .5));
@@ -30,9 +29,9 @@ export function launchStage(cfg, engine, cb, opt = {}) {
   const holder = new THREE.Group(), blip = glow('#ffffff', 1, 0), mark = new THREE.Group(); sc.add(holder, blip, mark);
   { const tri = new THREE.Shape([[0, 1.5], [.85, -1], [0, -.45], [-.85, -1]].map((q) => new THREE.Vector2(...q))), a = new THREE.Mesh(new THREE.ShapeGeometry(tri), new THREE.MeshBasicMaterial({ color: '#0a1220', depthTest: false, toneMapped: false })), b = new THREE.Mesh(new THREE.ShapeGeometry(tri), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, toneMapped: false })); a.scale.setScalar(1.45); a.position.y = -.05; a.renderOrder = 8; b.renderOrder = 9; mark.add(a, b); } // the white arrow that is you, on the map
   const spent = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 4.4, 28), new THREE.MeshStandardMaterial({ color: cfg.trim, metalness: .4, roughness: .4 })), bell = new THREE.Mesh(new THREE.CylinderGeometry(.35, .8, 1.1, 24, 1, true), new THREE.MeshStandardMaterial({ color: '#3a3e44', metalness: .9, roughness: .35, side: THREE.DoubleSide })); bell.position.y = -2.7; spent.add(bell); spent.visible = false; holder.add(spent);
-  let arc = null; // the green burn zone on the orbit
+  let arc = null; const arcM = new THREE.MeshBasicMaterial({ color: GRN, transparent: true, opacity: .75, side: THREE.DoubleSide, depthTest: false, toneMapped: false }); { const o = new THREE.Mesh(new THREE.PlaneGeometry(.001, .001), arcM); o.visible = false; sc.add(o); } // the green burn zone on the orbit
   // ---------- splashdown ----------
-  let splash = null; // sea.js
+  let splash = null, setup = false; // sea.js. setup: the screen stays white until the sea is ready
   // ---------- inside: what the window shows ----------
   const win = new THREE.Scene(); win.environment = spaceEnv(); win.environmentIntensity = .7; const rt = new THREE.WebGLRenderTarget(720, 576, { samples: 2 }); rt.texture.colorSpace = THREE.NoColorSpace; const inCam = new THREE.PerspectiveCamera(62, 1, .02, 9000), mapCam = new THREE.PerspectiveCamera(46, 1.25, .05, 9000); win.add(inCam);
   const CB = makeCabin(inCam, cfg, { launch: { texture: rt.texture } }), stars = starfield(2600, 3200, 5); win.add(stars, new THREE.AmbientLight('#8899bb', .35)); stars.renderOrder = 0;
@@ -57,31 +56,31 @@ col=mix(col,vec3(1.,.45,.15),hot*.35*smoothstep(.2,1.,fbm(d*5.+vec3(0.,h*3.,0.))
 
   guide.traverse((o) => { o.renderOrder = 5; });
 
-  let phase = 'pad', view = 'out', count = -1, liftT = 0, zoomOut = 0, winT = 0, flash = 0, dead = false, pred = null, pTimer = 0, sTimer = 0, mapT = 0, mapZ = 0, vOut = 11, jolt = 0, lastPart = '', dropT = -1, wantOut = false, bank = 0, heat = 0;
-  const m4 = new THREE.Matrix4(), c0 = new THREE.Color(), v3 = new THREE.Vector3(), CAPE = [28.5 * Math.PI / 180, -80.6 * Math.PI / 180], EU = new THREE.Vector3(Math.cos(CAPE[0]) * Math.sin(CAPE[1]), Math.sin(CAPE[0]), Math.cos(CAPE[0]) * Math.cos(CAPE[1])), EE = new THREE.Vector3(Math.cos(CAPE[1]), 0, -Math.sin(CAPE[1])), EN = EU.clone().cross(EE);
+  let phase = 'pad', view = 'out', count = -1, liftT = 0, zoomOut = 0, winT = 0, flash = 0, dead = false, pred = null, pTimer = 0, sTimer = 0, mapT = 0, mapZ = 0, vOut = 11, jolt = 0, dropT = -1, wantOut = false, bank = 0, heat = 0;
+  const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), CAPE = [28.5 * Math.PI / 180, -80.6 * Math.PI / 180], EU = new THREE.Vector3(Math.cos(CAPE[0]) * Math.sin(CAPE[1]), Math.sin(CAPE[0]), Math.cos(CAPE[0]) * Math.cos(CAPE[1])), EE = new THREE.Vector3(Math.cos(CAPE[1]), 0, -Math.sin(CAPE[1])), EN = EU.clone().cross(EE);
   const event = (n) => {
     if (n === 'light') { jolt = 1; dropT = 0; } if (n === 'second' || n === 'burn') { jolt = .6; } if (n === 'burn' && arc) arc.visible = false;
-    if (n === 'win') { phase = 'win'; winT = 0; } if (n === 'fell') { phase = 'splash'; flash = 1; splash = makeSplashdown(cfg, camera, (n) => { if (n === 'landed') api.done = true; cb.event(n); }); }
+    if (n === 'win') { phase = 'win'; winT = 0; } if (n === 'fell') { phase = 'splash'; flash = 1; splash = makeSplashdown(cfg, camera, (n) => { if (n === 'landed') api.done = true; cb.event(n); }); setup = true; const q = splash, go = () => { if (q === splash) setup = false; }; ready(q.s, camera, q.s).then(go, go); }
     cb.event(n);
   };
-  const api = { camera, rocket, F, get scene() { return phase === 'splash' ? splash.s : view === 'in' ? win : F.t > 0 && F.info.alt > 13 ? sc : pad; }, get phase() { return phase; }, get inside() { return view === 'in'; }, get help() { return F.help; }, set help(v) { F.help = v; },
+  const api = { busy: true, camera, rocket, F, get scene() { return phase === 'splash' ? splash.s : view === 'in' ? win : F.t > 0 && (F.info.alt > 13 || !site) ? sc : pad; }, get phase() { return phase; }, get inside() { return view === 'in'; }, get help() { return F.help; }, set help(v) { F.help = v; },
     /** The finger pulls the view: the ring moves with it. */
     stick: CB.stick, steer: F.steer, throttle: F.throttle, outside(v) { wantOut = v; },
-    startCount() { if (phase === 'pad' && count < 0) count = 6.01; }, action() { return phase === 'fly' ? F.action() : null; }, refuel() { F.refuel(); }, steam(n = 26) { for (let i = 0; i < n; i++) site.emit(1, 'vent', (Math.random() - .5) * 2, 3 + Math.random() * 8, 0); },
+    startCount() { if (phase === 'pad' && count < 0) count = 6.01; }, action() { return phase === 'fly' ? F.action() : null; }, refuel() { F.refuel(); }, steam(n = 26) { for (let i = 0; i < n; i++) site && site.emit(1, 'vent', (Math.random() - .5) * 2, 3 + Math.random() * 8, 0); },
     resize() { camera.fov = fov; inCam.aspect = camera.aspect; inCam.fov = camera.aspect < 1 ? 76 : 62; inCam.updateProjectionMatrix(); CB.build(); mapCam.aspect = CB.map.w / CB.map.h; mapCam.updateProjectionMatrix(); },
     update(dt, t) {
-      if (dead) return; flash = Math.max(0, flash - dt * 1.3); jolt = Math.max(0, jolt - dt * 1.4);
+      if (dead) return; flash = setup ? 1 : Math.max(0, flash - dt * 1.3); jolt = Math.max(0, jolt - dt * 1.4);
       if (count > 0 && phase === 'pad') { const a = Math.ceil(count - 1); count -= dt; const b = Math.ceil(count - 1); if (b !== a && b >= 0) cb.event('n' + b); if (count < 3.2) site.emit(count < 1.8 ? 3 : 1, 'trench'); if (count <= 1) { count = 0; phase = 'fly'; liftT = 0; F.start(); cb.event('liftoff'); } }
       if (phase === 'fly') { liftT += dt; { const q = CB.stick; if (q.held && view === 'in') F.steer(-q.vy * .6 * dt, q.vx * .6 * dt); } F.update(dt, event); if (view === 'out' && liftT > INSIDE && !api.went) { api.went = true; flash = 1; cb.event('inside'); } if (phase === 'fly') { const v = api.went && !wantOut && !(dropT >= 0 && dropT < 2.4) ? 'in' : 'out'; if (v !== view) { view = v; if (api.went) flash = Math.max(flash, .55); } } }
       if (dropT >= 0) dropT += dt;
       if (phase === 'win') { winT += dt; if (winT > 1.1 && view === 'in') { view = 'out'; flash = .9; } P.step(rocket, dt * (40 + winT * 160)); if (winT > 5 && !api.done) { api.done = true; cb.event('won'); } }
       const f = phase === 'win' ? P.info(rocket) : F.info, on = rocket.on, pw = on ? .35 + .65 * rocket.thr : phase === 'pad' && count > 0 && count < 1.6 ? .5 : phase === 'win' && winT < 1 ? 1 - winT : 0; f.zone = zone(f);
       if (phase !== 'pad' && phase !== 'splash' && (pTimer -= dt) < 0) { pTimer = .12; pred = P.predict(rocket); pred.x = rocket.x; pred.y = rocket.y; }
-      if (F.part === 'coast' && !arc && F.burnAt) { const r = Math.hypot(rocket.x, rocket.y) * K, w = ER * .055; arc = new THREE.Mesh(new THREE.RingGeometry(r - w, r + w, 40, 1, Math.PI / 2 - F.burnAt - ARC, ARC * 2), new THREE.MeshBasicMaterial({ color: GRN, transparent: true, opacity: .75, side: THREE.DoubleSide, depthTest: false, toneMapped: false })); arc.renderOrder = 6; sc.add(arc); } if (arc) { arc.visible = F.part === 'coast'; arc.material.opacity = F.inZone ? .95 : .5 + .25 * Math.sin(t * 5); }
-      if (phase === 'splash') splash.update(dt, t); else if (view === 'in') upIn(dt, t, f, pw); else if (f.alt > 13) upOut(dt, t, f, pw); else upPad(dt, t, f, pw);
+      if (F.part === 'coast' && !arc && F.burnAt) { const r = Math.hypot(rocket.x, rocket.y) * K, w = ER * .055; arc = new THREE.Mesh(new THREE.RingGeometry(r - w, r + w, 40, 1, Math.PI / 2 - F.burnAt - ARC, ARC * 2), arcM); arc.renderOrder = 6; sc.add(arc); } if (arc) { arc.visible = F.part === 'coast'; arc.material.opacity = F.inZone ? .95 : .5 + .25 * Math.sin(t * 5); }
+      if (phase === 'splash') { if (!setup) splash.update(dt, t); } else if (view === 'in') upIn(dt, t, f, pw); else if (f.alt > 13 || !site) upOut(dt, t, f, pw); else upPad(dt, t, f, pw);
       cb.hud({ f, F, on, phase, inside: view === 'in', power: pw, flash, pred, count, dt, dropping: dropT >= 0 && dropT < 2.4 });
     },
-    render() { if (view === 'in' && phase !== 'splash') { if ((mapT = 1 - mapT)) { const c = renderer.getScissorTest(); renderer.setScissorTest(false); renderer.setRenderTarget(rt); renderer.render(sc, mapCam); renderer.setRenderTarget(null); renderer.setScissorTest(c); } renderer.render(win, inCam); CB.stick.draw(renderer); } else renderer.render(api.scene, camera); } };
+    render() { if (setup) return; if (view === 'in' && phase !== 'splash') { if (mapT++ % 3 === 0) { const c = renderer.getScissorTest(); renderer.setScissorTest(false); renderer.setRenderTarget(rt); renderer.render(sc, mapCam); renderer.setRenderTarget(null); renderer.setScissorTest(c); } renderer.render(win, inCam); CB.stick.draw(renderer); } else renderer.render(api.scene, camera); } };
 
   /** Places the dots of the path. v = half the height of the picture, in scene units. */
   function drawPath(v) {
@@ -89,7 +88,7 @@ col=mix(col,vec3(1.,.45,.15),hot*.35*smoothstep(.2,1.,fbm(d*5.+vec3(0.,h*3.,0.))
   }
   /** From the pilot's seat. */
   function upIn(dt, t, f, pw) {
-    const port = inCam.aspect < 1, hh = Math.tan(inCam.fov * Math.PI / 360), W = CB.win, cy = (W.sill + W.top) / 2 / -W.z * -NZ, hx = W.x / -W.z * -NZ, hy = (W.top - W.sill) / 2 / -W.z * -NZ, del = Math.atan(cy / -NZ), N = F.nose, alt = f.alt, part = F.part;
+    const W = CB.win, cy = (W.sill + W.top) / 2 / -W.z * -NZ, hx = W.x / -W.z * -NZ, hy = (W.top - W.sill) / 2 / -W.z * -NZ, del = Math.atan(cy / -NZ), N = F.nose, alt = f.alt, part = F.part;
     // the sky: straight ahead is the nose, tipped a bit toward the ground so the horizon shows up early
     bank += (clamp(-N.y * .5, -.3, .3) - bank) * Math.min(1, dt * 4); const sh = F.shake * .012 + jolt * .03, look = Math.PI / 2 - Math.min(N.p + .52, 1.86) - del; inCam.position.set((Math.random() - .5) * sh, (Math.random() - .5) * sh, 0); inCam.rotation.set(look, -N.y, bank * .5, 'YXZ');
     dome.position.copy(inCam.position); stars.position.copy(inCam.position); heat += ((F.rough === 'in' && rocket.thr > SLOW[1] ? 1 : 0) - heat) * Math.min(1, dt * 2); const u = sky.uniforms; u.h.value = Math.max(.05, alt); u.hot.value = heat; const a = Math.atan2(rocket.x, rocket.y); u.U.value.copy(EU).multiplyScalar(Math.cos(a)).addScaledVector(EE, Math.sin(a)); u.E.value.copy(EE).multiplyScalar(Math.cos(a)).addScaledVector(EU, -Math.sin(a)); u.N.value.copy(EN); win.environmentIntensity = .45 + .75 * Math.exp(-alt / 14);
@@ -100,7 +99,7 @@ col=mix(col,vec3(1.,.45,.15),hot*.35*smoothstep(.2,1.,fbm(d*5.+vec3(0.,h*3.,0.))
     // ---------- map camera: close to the rocket at first, then the whole Earth ----------
     let far = 0, top = f.r; if (pred) for (const [x, y] of pred.pts) { const q = Math.abs(Math.atan2(x, y) - a); far = Math.max(far, Math.min(q, 6.283 - q)); top = Math.max(top, Math.min(Math.hypot(x, y), P.R * 3)); } const z1 = part === 'coast' ? 1 : clamp((far - .1) / 1.5, 0, 1); mapZ += (z1 - mapZ) * Math.min(1, dt * 1.1); const Z = smooth(0, 1, mapZ), asp = Math.min(1, mapCam.aspect), v = (ER * .20 * (1 - Z) + Math.max(ER * (part === 'coast' ? 1.5 : 1.36), Math.min(top * K * 1.12, ER * (f.escape ? 3 : 1.9))) * Z) / asp, roll = a * (1 - Z), up0 = ER * 1.03, cx = Math.sin(a + .12 * (1 - Z)) * up0 * (1 - Z), cyy = Math.cos(a + .12 * (1 - Z)) * up0 * (1 - Z), Dm = v / Math.tan(mapCam.fov * Math.PI / 360);
     mapCam.up.set(Math.sin(roll), Math.cos(roll), 0); mapCam.position.set(cx, cyy, Dm); mapCam.lookAt(cx, cyy, 0); holder.visible = band.children[1].visible = false; mark.visible = true; mark.position.set(rocket.x * K, rocket.y * K, .3); mark.rotation.z = part === 'coast' || f.v > .3 ? -Math.atan2(rocket.vx, rocket.vy) : 0; mark.scale.setScalar(v * .052); blip.position.set(rocket.x * K, rocket.y * K, .2); blip.scale.setScalar(v * (.26 + .05 * Math.sin(t * 6))); blip.material.opacity = .4; ec.rotation.y += dt * .004; drawPath(v);
-    if ((sTimer -= dt) < 0) { sTimer = .12; screens(t, f); const al = F.off > WIDE || heat > .4; CB.leds.forEach((l, i) => { if (al) l.material.color.set(Math.sin(t * 9) > 0 ? '#ff2a10' : '#2a0500'); else l.material.color.copy(l.userData.c).multiplyScalar(Math.sin(t * (1 + i % 4) + i * 2.3) > -.2 ? 1 : .15); }); }
+    if ((sTimer -= dt) < 0) { sTimer = .12; screens(t, f); const al = F.off > WIDE || heat > .4; CB.blink(t, al ? (Math.sin(t * 9) > 0 ? '#ff2a10' : '#2a0500') : null); }
     CB.warm.color.set(pw > .5 ? '#ff9a4a' : '#ffb070'); CB.warm.intensity = .12 + pw * .25 + heat * 1.2 + jolt; CB.key.intensity = .9 + 1.2 * Math.exp(-alt / 14);
   }
   function screens(t, f) {
@@ -124,7 +123,7 @@ const k = F.tank, bw = w * .30, bx = w / 2 - bw / 2 + 12; g.textAlign = 'center'
   }
   /** From outside, in space. */
   function upOut(dt, t, f, pw) {
-    if (ship.parent !== holder) { holder.add(ship); ship.position.set(0, -ship.userData.top / 2, 0); ship.userData.showDrive(true); } setFov(46); camera.near = .05; camera.far = 9000; camera.updateProjectionMatrix(); ec.rotation.y += dt * .004; holder.visible = band.children[1].visible = true; mark.visible = false; dots.visible = true;
+    if (ship.parent !== holder) { holder.add(ship); site.dispose(); discard(pad); site = null; /* the launch pad is far below now */ ship.position.set(0, -ship.userData.top / 2, 0); ship.userData.showDrive(true); } setFov(46); camera.near = .05; camera.far = 9000; camera.updateProjectionMatrix(); ec.rotation.y += dt * .004; holder.visible = band.children[1].visible = true; mark.visible = false; dots.visible = true;
     const px = rocket.x * K, py = rocket.y * K, up = Math.atan2(f.ux, f.uy), port = size.w < size.h, wantZ = F.part === 'coast' || phase === 'win' ? 1 : 0; zoomOut += (wantZ - zoomOut) * Math.min(1, dt * (wantZ ? .9 : 2));
     const near = 6 + 11 * smooth(1.5, 7.5, f.v), whole = Math.max(ER * 1.45, Math.min(ER * (phase === 'win' ? 4 : 5), f.r * K * 1.2, 330)); vOut += ((near * (1 - zoomOut) + whole * zoomOut) - vOut) * Math.min(1, dt * 2.4);
     const q = clamp((vOut - near) / Math.max(1, whole - near), 0, 1) * (zoomOut > .02 ? 1 : 0), D = vOut / (Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect * (port ? 1.25 - .25 * q : 1))), roll = up * (1 - q), ox = px * (1 - q), oy = py * (1 - q), drop = vOut * .1 * (1 - q);
@@ -133,7 +132,9 @@ const k = F.tank, bw = w * .30, bx = w / 2 - bw / 2 + 12; g.textAlign = 'center'
     spent.visible = dropT >= 0 && dropT < 2.4; if (spent.visible) { const k = dropT, R = ship.userData.R || 1; spent.scale.setScalar(R * .95); spent.position.set(k * k * .5, -7.2 - k * 1.6 - k * k * 1.1, 0); spent.rotation.set(0, k * .6, -k * .32); }
     blip.position.set(px, py, s * 1.5); blip.scale.setScalar(s * 16); blip.material.opacity = zoomOut * .35; drawPath(vOut);
   }
-  api.dispose = () => { dead = true; if (splash) splash.dispose(); site.dispose(); rt.dispose(); for (const q of [win, sc, pad]) q.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); for (const n in CB.screens) CB.screens[n].t.dispose(); };
+  // while the kid checks the rocket, everything that comes later is made ready: the cockpit, the map, and the view from space
+  api.warm = [[pad, camera], [win, inCam], CB.stick.view, [sc, mapCam, sc, rt], [sc, camera], [ship, camera, sc]];
+  api.dispose = () => { dead = true; if (splash) splash.dispose(); if (site) site.dispose(); rt.dispose(); for (const q of [win, sc]) discard(q); if (site) discard(pad); CB.stick.dispose(); };
   return api;
 }
 

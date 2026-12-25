@@ -1,6 +1,6 @@
 // The control stick: a real 3D stick at the bottom right of the cockpit. Hold the top and push it with one finger.
 // It always keeps the same size on the screen, so small hands can grab it on a phone and on a tablet.
-import { THREE, size, spaceEnv } from './core.js';
+import { THREE, size, spaceEnv, discard } from './core.js';
 
 const Z = -10, MAX = .5, REST = .72, LEN = .80; // depth, how far it tips, how much it leans to the player, pivot to the top
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -40,5 +40,6 @@ export function makeStick() {
     arm.rotation.set(-S.y * MAX, 0, -S.x * MAX); folds.forEach((f, i) => { const q = (i + 1) / 7, h = .06 + i * .036; f.rotation.set(Math.PI / 2 - S.y * MAX * q, -S.x * MAX * q, 0); f.position.set(Math.sin(S.x * MAX * q) * h, h, -Math.sin(S.y * MAX * q) * h); });
     call = Math.max(0, call - dt); const want = !S.held && (!S.used || call > 0), p = .5 + .5 * Math.sin(t * 6); halo.visible = want; halo.scale.setScalar(1 + p * .22); halo.material.opacity = .95 - p * .5; red.emissiveIntensity = S.held ? 1.5 : want ? .6 + p * .7 : .6; glow.color.set(S.held ? '#a8ffd0' : '#7df3ff'); spot(); };
   S.draw = (r) => { const a = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(scene, camera); r.autoClear = a; };
+  S.view = [scene, camera]; S.dispose = () => discard(scene);
   return S;
 }

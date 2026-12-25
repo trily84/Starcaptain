@@ -1,5 +1,5 @@
 // Screens and flow: players (title) -> avatar for a new player -> garage -> gravity lesson -> launch -> star map -> cockpit -> destination.
-import { THREE, renderer, canvas, setStage, getStage, startLoop, starfield, spaceEnv, size, tex, freeRect, centerIn } from './core.js';
+import { THREE, canvas, setStage, getStage, startLoop, starfield, spaceEnv, size, tex } from './core.js';
 import { PLACES, CATS, SHIPS, ENGINES, DRIVES, LINES, CREDITS, SHOP, FLAMES, EVENTS } from './data.js';
 import { buildShip, loadShuttle, PAINTS, LOGOS, drawLogo } from './ships.js';
 import { garageStage } from './garage.js';
@@ -8,7 +8,6 @@ import { launchStage, drawPathMap } from './launch.js';
 import { cockpitStage } from './cockpit.js';
 import { destStage } from './dest.js';
 import { makeBody } from './bodies.js';
-import { MPH } from './physics.js';
 import { preloadPad } from './pad.js';
 import * as V from './avatar.js';
 import * as A from './audio.js';
@@ -77,10 +76,11 @@ function titleStage() {
 }
 /** A player's portrait, or a closed helmet when there is none yet. */
 const faceOf = (u) => (V.okPicture(u) ? u : 'img/a_none.jpg');
+let freshList = () => {};
 /** First screen: every player as a card with a face. One tap on your own picture and you are back in your game. */
 function goTitle() {
   show('title', `<div class="home"><h1>Star Captain</h1><p class="ask">Who is flying today?</p><div class="crew" id="crew"></div><p id="cs" class="cs"></p></div><div class="top"><button class="tog tapm" id="tapm"${A.isLive() || S.mute ? ' hidden' : ''}>${I.spk}Tap for music</button><span class="sp"></span><button class="round" id="cred" aria-label="Credits">${I.info}</button>${muteBtn()}</div>`, titleStage);
-  onDrag = onZoom = null; let busy = false, last = ''; const box = $('#crew');
+  onDrag = onZoom = null; let busy = false, last = ''; const box = $('#crew'); freshList = () => load();
   const draw = () => { const l = Cloud.known(), id = JSON.stringify(l); if (id === last) return; last = id; $('.ask', ui).textContent = l.length ? 'Who is flying today?' : 'Hi! Let’s make your first captain.';
     box.innerHTML = l.map((p) => `<button class="card" data-n="${esc(p.key)}"><img alt="" src="${faceOf(p.face)}"><b>${esc(p.name)}</b><small>${p.stickers} ${p.stickers === 1 ? 'sticker' : 'stickers'}</small></button>`).join('') + `<button class="card add" id="new"><span class="pl1">+</span><b>New player</b><small>Make an astronaut</small></button>`;
     $$('[data-n]', box).forEach((b) => { b.onclick = () => enter(l.find((p) => p.key === b.dataset.n), b); }); $('#new', box).onclick = () => { A.sfx.click(); goWho(); }; };
@@ -124,7 +124,7 @@ function bringOld() {
 const TABS = [['ship', 'Ship', 'ship'], ['paint', 'Colors', 'paint'], ['logo', 'Logo', 'logo'], ['name', 'Name', 'name'], ['engine', 'Engine', 'eng'], ['drive', 'Space', 'drive'], ['shop', 'Shop', 'shop']];
 const NAMES = ['Star Hopper', 'Moon Dragon', 'Comet Cat', 'Rocket Panda', 'Big Dipper', 'Turbo Taco', 'Galaxy Bear', 'Sky Shark', 'Nova', 'Space Noodle', 'Lucky Star', 'Thunder', 'Blue Whale', 'Zoomer', 'Pickle Rocket', 'Sunbeam'];
 function goGarage(tab = 'ship', hello) {
-  loadShuttle().catch(() => {});
+  loadShuttle().catch(() => {}); setTimeout(preloadPad, 1500); // the launch pad comes next
   let G, trying = {}, pickd = null; show('garage', `<div class="top"><button class="round" id="bk" aria-label="Back to the players">${I.back}</button><button class="round me" id="me" aria-label="Change my astronaut"><img alt="" src="${faceOf(S.face)}"></button><button class="round pp" id="pass" aria-label="My sticker collection">${I.book}${S.stamps.length ? `<em>${S.stamps.length}</em>` : ''}</button><span class="sp"></span><button class="tog" id="test" hidden>Test fire!</button>${pill()}${muteBtn()}</div><div class="panel"><div class="tabs">${TABS.map((t) => `<button data-t="${t[0]}">${I[t[2]]}${t[1]}</button>`).join('')}</div><div class="scroll" id="opts"></div><div class="foot"><button class="btn" id="go">${I.ship}Go to launch</button></div></div>`, () => (G = garageStage(() => ({ ...S, ...trying }), () => $('.panel', ui))));
   G.onSnap = () => A.sfx.star(); onDrag = (dx) => G.dragBy(dx); onZoom = null; const box = $('#opts');
   const open = (t, quiet) => { if (Object.keys(trying).length) { trying = {}; G.rebuild(); } pickd = null; G.look = null; tab = t; $$('.tabs button', ui).forEach((b) => b.classList.toggle('on', b.dataset.t === t)); $('#test').hidden = !(t === 'engine' || t === 'drive'); $('#pass').hidden = !$('#test').hidden && size.w < 520; draw(); box.scrollTop = 0; const e = t === 'engine' ? S.engine : t === 'drive' ? S.drive : null; G.show(t, e); if (!quiet) A.say('g_' + t); };
@@ -233,7 +233,7 @@ function goFly(id) {
   show('fly', `<div class="top"><button class="round" id="bk" aria-label="Back to map">${I.map}</button><span class="pill">${esc(p.name)}</span><span class="sp"></span><button class="tog" id="au">${I.help}Autopilot</button>${muteBtn()}</div><div class="cap"></div><div class="job" hidden></div><div class="pad l up"><button class="cbtn cam" id="cam" hidden aria-label="Take the photo">${I.cam}</button><button class="cbtn" id="bo">Boost</button></div>`, () => (C = cockpitStage(S, p, ev)));
   const JOBS = [['rescue', 'Save the astronauts', I.man], ['repair', 'Fix the satellite', I.wrench], ['photo', 'Photo of the comet', I.cam], ['cargo', 'Catch the boxes', I.crate]], jb = JOBS[S.mission % JOBS.length]; C.kind = jb[0]; let banked = false, bumps = 0; const bank = () => { if (!banked) { banked = true; earn(C.st.stars); save(); } }; const job = $('.job', ui), jobT = setInterval(() => { const m = C.mission; if (C.st.mode === 'mission') job.innerHTML = `${jb[2]}<b>${jb[1]}</b>${m.goal === 100 ? `<i class="bar"><i style="width:${m.n}%"></i></i>` : m.goal > 1 ? `<span class="dots">${Array.from({ length: m.goal }, (_, i) => `<i class="${i < m.n ? 'on' : ''}"></i>`).join('')}</span>` : ''}`; const cam = $('#cam', ui); if (cam && !cam.hidden) cam.classList.toggle('hint', !!m.near); }, 150);
   $('#cam').onclick = () => C.snap();
-  onZoom = null; const st = C.st; let bx = 0, by = 0; onDrag = grab(() => C.stick, () => { if (st.auto) { st.auto = false; $('#au').classList.remove('on'); } });
+  onZoom = null; const st = C.st; onDrag = grab(() => C.stick, () => { if (st.auto) { st.auto = false; $('#au').classList.remove('on'); } });
   const bo = $('#bo'), press = (v) => { st.boost = v; bo.classList.toggle('on', !!v); A.rumble(v ? .75 : .32, v ? 520 : 260); }; bo.onpointerdown = (e) => { e.preventDefault(); press(1); try { bo.setPointerCapture(e.pointerId); } catch {} }; bo.onpointerup = bo.onpointercancel = bo.onlostpointercapture = () => press(0);
   const down = {}, keys = (e) => { down[e.key] = e.type === 'keydown'; if (e.key === ' ') { e.preventDefault(); if (!e.repeat) press(down[' '] ? 1 : 0); } }; const iv = setInterval(() => { const x = (down.ArrowRight ? 1 : 0) - (down.ArrowLeft ? 1 : 0), y = (down.ArrowUp ? 1 : 0) - (down.ArrowDown ? 1 : 0); if (x || y) C.steer(st.tx + x * .32, st.ty + y * .25); }, 33); addEventListener('keydown', keys); addEventListener('keyup', keys); cleanup = () => { bank(); clearInterval(jobT); clearInterval(iv); removeEventListener('keydown', keys); removeEventListener('keyup', keys); };
   on('#bk', goMap); on('#au', (b) => { st.auto = !st.auto; b.classList.toggle('on', st.auto); if (st.auto) caption('c_auto'); });
@@ -258,17 +258,15 @@ function goDest(id, stars = 0) {
 
 addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && document.activeElement?.matches?.('.eng')) document.activeElement.click(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { A.stop(); A.rumble(0); if (me) Cloud.sync(me, true); } });
-const again = () => { if (me) Cloud.pull(me); };
-onReturn({ short: again, offline: again,
-  before() { if (me) try { sessionStorage.setItem('sc:back', JSON.stringify([screen, place])); } catch {} },
-  cover() { A.stop(); A.rumble(0); const d = document.createElement('div'); d.className = 'load'; d.style.cssText = 'position:fixed;z-index:99;background:#05070c;color:#fff'; d.setAttribute('role', 'status'); d.innerHTML = '<h1>Star Captain</h1><p>Getting your spaceship ready</p>'; document.body.append(d); return () => d.remove(); } });
-/** After such a reload: fetch the newest save first, then open the screen the kid was on. */
+onReturn({ news() { if (me) Cloud.pull(me); if (screen === 'title') freshList(); },
+  away() { if (me) try { sessionStorage.setItem('sc:back', JSON.stringify([screen, place, Date.now()])); } catch {} } });
+/** Phones sometimes throw a waiting page away and load it again. Then open the screen the kid was on, with the newest save. */
 async function reopen() {
   let b = null; try { b = JSON.parse(sessionStorage.getItem('sc:back')); sessionStorage.removeItem('sc:back'); } catch {}
-  if (!me || !b) return goTitle(); await Promise.race([Cloud.pull(me), new Promise((f) => setTimeout(f, 5000))]);
+  if (!me || !b || Date.now() - b[2] > 1800000) return goTitle(); await Promise.race([Cloud.pull(me), new Promise((f) => setTimeout(f, 5000))]);
   const [s, id] = b; if (s === 'garage' || s === 'school') goGarage(); else if (s === 'launch') goLaunch(); else if (s === 'map' || s === 'fly') goMap(); else if (s === 'dest' && S.stamps.includes(id)) goDest(id); else goTitle();
 }
 for (const t of ['earth', 'earthclouds']) tex(t, t === 'earth');
-A.load('core').catch(() => {}); reopen().catch(goTitle); setTimeout(preloadPad, 1500); startLoop();
+A.load('core').catch(() => {}); reopen().catch(goTitle); startLoop();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then((r) => { if (!navigator.connection?.saveData) setTimeout(() => r.active?.postMessage('fill'), 20000); }).catch(() => {});
 window.__game = { goTitle, goGarage, goSchool, goLaunch, goMap, goFly, goDest, goPassport, goWho, goAvatar, pick, getStage, S, Cloud }; // handy for testing

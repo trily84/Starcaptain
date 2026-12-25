@@ -1,5 +1,6 @@
-# Plain files, no build step.
+# Plain files. The only build step writes the file list for offline play (sw.js).
 [build]
+  command = "node tools/files.mjs"
   publish = "."
 
 # Saves go through this site's own address, so tablets that block supabase.co still work.

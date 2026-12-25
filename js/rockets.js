@@ -4,7 +4,7 @@
 import { THREE, canvasTex, rand } from './core.js';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 
-const TAU = Math.PI * 2, cl = (v, a, b) => Math.max(a, Math.min(b, v)), memo = {}, once = (k, f) => (memo[k] ||= f());
+const TAU = Math.PI * 2, memo = {}, once = (k, f) => (memo[k] ||= f());
 const keep = (t, gray) => { t.userData.own = 0; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (gray) t.colorSpace = THREE.NoColorSpace; return t; };
 const rep = (t, x, y) => { const c = t.clone(); c.repeat.set(x, y); c.needsUpdate = true; return c; };
 

@@ -1,7 +1,7 @@
 // Gravity lesson: Newton's cannon on a very tall mountain. The ball follows real gravity.
 const MU = 1; // in this small world Earth's radius is 1 and orbit speed at the cannon is about 0.95
 export function schoolCanvas(cv, onResult) {
-  const g = cv.getContext('2d'), img = new Image(); img.src = 'img/p_earth.jpg'; let W, H, S, cx, cy, raf, last = 0, ball = null, trails = [], zoom = 1, stars = Array.from({ length: 130 }, () => [Math.random(), Math.random(), Math.random()]), sp = .5, flash = 0, alive = true, over = 0;
+  const g = cv.getContext('2d'), img = new Image(); img.src = 'img/p_earth.jpg'; let W, H, S, cx, cy, raf, last = 0, ball = null, trails = [], zoom = 1, stars = Array.from({ length: 130 }, () => [Math.random(), Math.random(), Math.random()]), sp = .5, flash = 0, alive = true;
   const H0 = 1.16, vc = Math.sqrt(MU / H0);
   const box = cv.parentElement.querySelector('.box'), size = () => { const r = cv.getBoundingClientRect(), k = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * k; cv.height = H * k; g.setTransform(k, 0, 0, k, 0, 0); 
     // center Earth in the part of the screen that the text box and the top buttons leave free

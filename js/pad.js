@@ -1,7 +1,7 @@
 // The launch site, laid out like Kennedy Space Center's Launch Complex 39.
 // Tower, assembly building, old shuttle pad and crawler are NASA's own 3D models. The rest is built here from NASA's published sizes.
 // 1 unit is about 8.5 meters. The camera looks inland from the beach side: -z is west, +x is north.
-import { THREE, tex, skyDome, dayEnv, SUN, canvasTex, rand, twin } from './core.js';
+import { THREE, tex, skyDome, dayEnv, SUN, canvasTex, rand, twin, bake, Boards } from './core.js';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -24,7 +24,7 @@ export function buildPad(scene) {
   const wm = new THREE.MeshPhysicalMaterial({ color: '#0f4a66', roughness: .12, metalness: 0, normalMap: wn1, normalScale: new THREE.Vector2(.55, .55), alphaMap: tex('capewater', false), transparent: true, opacity: .72, depthWrite: false, envMapIntensity: 1.2 }), water = new THREE.Mesh(new THREE.PlaneGeometry(3600, 3600), wm); water.rotation.x = -Math.PI / 2; water.position.y = GROUND + .06; scene.add(water);
   const far = new THREE.Mesh(new THREE.RingGeometry(1700, 9000, 64), new THREE.MeshStandardMaterial({ color: '#4c6b6a', roughness: 1 })); far.rotation.x = -Math.PI / 2; far.position.y = GROUND - 1.5; scene.add(far);
   // ---------- the pad mound: concrete hardstand on a sloped hill, cut by the flame trench ----------
-  const ct = (sx, sy) => twin(tex('concrete'), sx, sy), conc = new THREE.MeshStandardMaterial({ map: ct(.12, .12), roughness: .95, envMapIntensity: .5 }), wallM = new THREE.MeshStandardMaterial({ map: ct(3, .5), roughness: .95, color: '#d2cdc2' }), burnt = new THREE.MeshStandardMaterial({ map: ct(2, .5), color: '#8a7c6c', roughness: 1, side: THREE.DoubleSide }), grass = new THREE.MeshStandardMaterial({ color: '#8d9a5c', map: ct(1, 1), roughness: 1, envMapIntensity: .3 });
+  const ct = (sx, sy) => twin(tex('concrete'), sx, sy), conc = new THREE.MeshStandardMaterial({ map: ct(.12, .12), roughness: .95, envMapIntensity: .5 }), burnt = new THREE.MeshStandardMaterial({ map: ct(2, .5), color: '#8a7c6c', roughness: 1, side: THREE.DoubleSide }), grass = new THREE.MeshStandardMaterial({ color: '#8d9a5c', map: ct(1, 1), roughness: 1, envMapIntensity: .3 });
   const HX = 9.5, HZ = 8.6, TR = 1.15, h = TOP - GROUND; // trench runs north to south (along x)
   for (const s of [-1, 1]) { // two halves, one each side of the trench
     const z0 = TR * s, z1 = HZ * s, sh = new THREE.Shape([[-HX, z0], [HX, z0], [HX, z1 * .55], [HX * .62, z1], [-HX * .62, z1], [-HX, z1 * .55]].map((p) => new THREE.Vector2(p[0], -p[1]))), t = new THREE.Mesh(new THREE.ShapeGeometry(sh), conc); t.rotation.x = -Math.PI / 2; t.position.y = TOP; S(t, false); scene.add(t);
@@ -34,7 +34,7 @@ export function buildPad(scene) {
   const defl = new THREE.Mesh(new THREE.CylinderGeometry(.02, 1.5, 1.35, 4, 1), burnt); defl.scale.set(1, 1, TR * .95); defl.rotation.y = Math.PI / 4; defl.position.set(0, GROUND + .7, 0); scene.add(defl);
   const ramp = add(new THREE.BoxGeometry(5.6, .3, 22), new THREE.MeshStandardMaterial({ map: ct(.6, 2.4), color: '#cbbf9f', roughness: 1 }), 0, (TOP + GROUND) / 2 - .13, -HZ - 10.6); ramp.rotation.x = Math.atan2(h, 21.6);
   // ---------- steel pieces drawn as one batch ----------
-  const paint = (c, r = .5) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: .35, roughnessMap: null }), beams = {}, bq = new THREE.Quaternion(), bm = new THREE.Matrix4(), up = V(0, 1, 0);
+  const paints = {}, paint = (c, r = .5) => (paints[c + r] ||= new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: .35 })), beams = {}, bq = new THREE.Quaternion(), bm = new THREE.Matrix4(), up = V(0, 1, 0);
   const beam = (k, a, b, w = .08) => { (beams[k] ||= []).push([a, b, w]); }, truss = (k, x, z, y0, y1, w0, w1, n, t = .09) => { const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]], at = (i, c) => { const f = i / n, w = w0 + (w1 - w0) * f; return V(x + C[c % 4][0] * w, y0 + (y1 - y0) * f, z + C[c % 4][1] * w); }; for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { beam(k, at(i, c), at(i + 1, c), t); beam(k, at(i + 1, c), at(i + 1, c + 1), t * .7); beam(k, at(i, c), at(i + 1, c + 1), t * .55); beam(k, at(i, c + 1), at(i + 1, c), t * .55); } };
   const wires = [], wire = (a, b, sag = 0) => { let p = a; for (let i = 1; i <= 16; i++) { const f = i / 16, q = a.clone().lerp(b, f); q.y -= sag * 4 * f * (1 - f); wires.push(p, q); p = q; } };
   // three lightning towers with wires strung over the pad
@@ -75,11 +75,13 @@ export function buildPad(scene) {
   put('crawler', (o) => { o.scale.setScalar(.62); o.position.set(-6.6, GROUND + .3, -62); o.rotation.y = -.12; each(o, (m, k) => { k.metalness = .35; k.roughness = .6; }); });
 
   // ---------- clouds, steam and smoke ----------
-  const puff = tex('img/puff.png'), cr = rand(8), cm = new THREE.SpriteMaterial({ map: tex('img/cloud.png'), transparent: true, depthWrite: false, fog: false, color: new THREE.Color(1.05, 1.03, 1) });
-  const cloud = (x, y, z, s) => { const g = new THREE.Group(); for (let i = 0; i < 18; i++) { const a = cr() * 6.28, d = Math.sqrt(cr()), m = cm.clone(), k = new THREE.Sprite(m), up2 = cr(); m.rotation = cr() * 6.28; m.opacity = .9; const w = .9 + .2 * up2; m.color.setRGB(w * 1.04, w * 1.03, w * 1.04); k.position.set(Math.cos(a) * d * s * 1.1, up2 * s * .42 * (1 - d * .7), Math.sin(a) * d * s * .4); k.scale.setScalar(s * (.5 + cr() * .55) * (1.15 - .4 * d)); g.add(k); } g.position.set(x, y, z); scene.add(g); return g; };
+  const cr = rand(8), all = []; water.renderOrder = -2;
+  const cloud = (x, y, z, s) => { for (let i = 0; i < 18; i++) { const a = cr() * 6.28, d = Math.sqrt(cr()), up2 = cr(), turn = cr() * 6.28, w = .9 + .2 * up2; all.push([x + Math.cos(a) * d * s * 1.1, y + up2 * s * .42 * (1 - d * .7), z + Math.sin(a) * d * s * .4, s * (.5 + cr() * .55) * (1.15 - .4 * d), w * 1.04, w * 1.03, w * 1.04, .9, turn]); } };
   for (let i = 0; i < 13; i++) cloud((cr() - .5) * 2200, 190 + cr() * 170, -900 - cr() * 900, 130 + cr() * 150); for (let i = 0; i < 20; i++) cloud((cr() < .5 ? -1 : 1) * (60 + cr() * 420), 330 + cr() * 1300, -330 + cr() * 330, 70 + cr() * 110);
-  const N = 260, sp = Array.from({ length: N }, () => ({ l: 9, k: 1 })), smoke = sp.map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, fog: false, rotation: Math.random() * 6.28 })); s.visible = false; s.renderOrder = 2; scene.add(s); return s; }); let si = 0;
+  { const c = new Boards(all.length, tex('img/cloud.png')); all.sort((p, q) => p[2] - q[2]).forEach((p, i) => c.put(i, ...p)); c.show(all.length); c.renderOrder = -1; scene.add(c); } // far ones first
+  const N = 260, sp = Array.from({ length: N }, () => ({ l: 9, k: 1, a: Math.random() * 6.28 })), smoke = new Boards(N, tex('img/puff.png')); smoke.renderOrder = 2; smoke.show(0); scene.add(smoke); let si = 0;
   const lamp = new THREE.PointLight('#ff9a3c', 0, 60, 1.4), lamp2 = new THREE.PointLight('#ffb060', 0, 40, 1.4); lamp2.position.set(0, TOP - .6, 0); scene.add(lamp, lamp2);
+  bake(scene, { keep: (o) => o === sky || arms.includes(o), region: (p) => (Math.hypot(p.x, p.z) < 24 ? 'near' : 'far') }); arms.forEach((a) => bake(a));
   return {
     sky, lamp, dispose() { gone = true; },
     emit(n, kind, x, y, z) { if (kind !== 'vent') n *= 2; /* 30 pictures a second */ for (let i = 0; i < n; i++) { const q = sp[si = (si + 1) % N], a = Math.random() * 6.28; q.l = 0;
@@ -88,9 +90,10 @@ export function buildPad(scene) {
       else if (kind === 'vent') Object.assign(q, { x: x + Math.cos(a) * .7, y, z: z + .5, vx: 1.2 + Math.random(), vy: -.5, vz: .3, s: .35 + Math.random() * .3, k: 1.6, g: 0, w: 1 });
       else Object.assign(q, { x: x + (Math.random() - .5) * .6, y, z: z + (Math.random() - .5) * .6, vx: (Math.random() - .5) * 3, vy: -9, vz: (Math.random() - .5) * 3, s: 1.8 + Math.random() * 1.2, k: 2.6, g: 1.1 }); q.w = kind === 'vent'; q.r = (Math.random() - .5) * .8; } },
     update(dt, t, o) { // o: {x, y, power, armsOpen, high}
-      wn1.offset.set(t * .006, t * .004); sky.position.copy(o.cam); sky.material.uniforms.h.value = o.high; const up = Math.min(1, o.y / 900); scene.fog.density = .0007 * (1 - .72 * up); haze.setRGB(.74 - .3 * o.high, .81 - .16 * o.high, .87); scene.fog.color.copy(haze); const near = o.y < 40; sun.castShadow = near;
+      wn1.offset.set(t * .006, t * .004); sky.position.copy(o.cam); sky.material.uniforms.h.value = o.high; const up = Math.min(1, o.y / 900); scene.fog.density = .0007 * (1 - .72 * up); haze.setRGB(.74 - .3 * o.high, .81 - .16 * o.high, .87); scene.fog.color.copy(haze); const near = o.y < 40; sun.shadow.autoUpdate = near; /* switching the shadow off would make every shader again */
       arms.forEach((a, i) => a.rotation.y += ((o.armsOpen ? (i ? 1.75 : -1.75) : 0) - a.rotation.y) * Math.min(1, dt * 1.9));
       const fl = o.power * (.85 + .15 * Math.sin(t * 61) * Math.sin(t * 37)); lamp.position.set(o.x, o.y - 1.2, 1.2); lamp.intensity = fl * 120; lamp2.intensity = o.y < 14 ? fl * 160 : 0;
-      for (let i = 0; i < N; i++) { const q = sp[i], s = smoke[i]; q.l += dt; if (q.l > q.k) { s.visible = false; continue; } const k = q.l / q.k, d = Math.exp(-dt * 1.15); q.vx *= d; q.vz *= d; q.vy *= Math.exp(-dt * .5); q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; s.visible = true; s.position.set(q.x, q.y, q.z); s.scale.setScalar(q.s * (.8 + 3.4 * k)); s.material.rotation += q.r * dt * (1 - k); s.material.opacity = (q.w ? .4 : .92) * Math.min(1, k * 9) * (1 - k) ** .8; const e = q.w ? 0 : q.g * o.power * Math.exp(-q.l * 3.2) * 1.5, b = .97 - .14 * k; s.material.color.setRGB(b + e * 1.1, b * .985 + e * .55, b * .97 + e * .16); }
+      const live = []; for (const q of sp) { q.l += dt; if (q.l > q.k) continue; const d = Math.exp(-dt * 1.15); q.vx *= d; q.vz *= d; q.vy *= Math.exp(-dt * .5); q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.a += q.r * dt * (1 - q.l / q.k); q.d = (q.x - o.cam.x) ** 2 + (q.y - o.cam.y) ** 2 + (q.z - o.cam.z) ** 2; live.push(q); }
+      if (live.length || smoke.visible) { live.sort((p, q) => q.d - p.d).forEach((q, i) => { const k = q.l / q.k, e = q.w ? 0 : q.g * o.power * Math.exp(-q.l * 3.2) * 1.5, b = .97 - .14 * k; smoke.put(i, q.x, q.y, q.z, q.s * (.8 + 3.4 * k), b + e * 1.1, b * .985 + e * .55, b * .97 + e * .16, (q.w ? .4 : .92) * Math.min(1, k * 9) * (1 - k) ** .8, q.a); }); smoke.show(live.length); }
     } };
 }
