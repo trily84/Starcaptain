@@ -45,6 +45,15 @@ export function bestTilt(s) {
   const free = Math.acos(c), limit = Math.min(1.65, (f.alt - 9) / 55); // lean over gently at first
   return Math.min(free, Math.max(0.12, limit));
 }
+export const HIGH = 1.3, PARK = 1.2; // in Earth sizes: the engine stops before the orbit gets higher than HIGH, and a waiting rocket never flies higher than PARK
+/** The highest point of the path, in Earth sizes. */
+export const top = (f) => (f.escape ? Infinity : -MU / (2 * f.E) * (1 + f.ecc) / R);
+/** Waiting in orbit: the ship's computer keeps the orbit small and round, so the rocket always comes back to the same place after one lap. */
+export function hold(s, dt, real) {
+  let r = Math.hypot(s.x, s.y); const a = Math.atan2(s.x, s.y), f = info(s), goal = Math.min(Math.max(r, R * 1.03), R * PARK);
+  r += (goal - r) * Math.min(1, real * 1.4); const round = Math.sqrt(MU / r), vt = f.vt + (round - f.vt) * Math.min(1, real * 7), vr = f.vr * Math.max(0, 1 - real * 7), b = a + vt / r * dt, c = Math.cos(b), k = Math.sin(b);
+  s.x = k * r; s.y = c * r; s.vx = k * vr + c * vt; s.vy = c * vr - k * vt; s.t += dt; s.landed = false;
+}
 /** Points of the path the rocket would follow if the engine stopped now. */
 export function predict(s, max = 260) {
   const q = { ...s, on: false }, pts = [[q.x, q.y]]; const f = info(s);

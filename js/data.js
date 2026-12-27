@@ -437,7 +437,10 @@ export const LINES = {
   s_escape: 'Wow! It went so fast that gravity could not pull it back. That is called escape velocity. It is twenty-five thousand miles an hour!',
   s3: 'So here is the secret of rockets. Go up, then tip over sideways, and go really, really fast!',
   // Launch coach: short, one idea each. main.js decides when each one is said.
-  k_check: 'Let’s get ready! Flip the three switches.', k_fuel: 'Fuel is loaded!', k_comp: 'Computer is on!', k_eng: 'Engines are ready!',
+  y_wake: 'You are in the cockpit! Flip the battery switch first.', y_rest: 'Power is on! Now switch on everything else!',
+  y_ctl: 'This is mission control! Hold the green button to fill the tanks!', y_full: 'The tanks are full! Now ask every team. Tap the yellow button!',
+  y_weather: 'Weather is go!', y_fuel: 'Fuel is go!', y_comp: 'Computer is go!', y_captain: 'Captain is go!',
+  y_arm: 'Back in the cockpit! Turn the big knob, and move the arms back!', y_guard: 'Open the red covers, and switch on the engines!', k_eng: 'Engines are ready!',
   l_ready: 'Hold down the big red button, until we lift off!',
   k_in: 'You are inside now! Hold the top of the stick, and fly through the green rings!',
   k_ring: 'Find the green ring! Push the stick toward it.', k_good: 'Nice and steady! Great flying!', k_off: 'We are going the wrong way! Follow the arrows to the ring!',
